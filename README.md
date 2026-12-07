@@ -2,23 +2,24 @@
 
 # 🎯 offer-helper
 
-### AI 驱动的智能求职助手 · Web 控制台 + CLI
+### AI 驱动的智能求职助手 · Web 控制台 + CLI + 桌面外壳
 
 > 60+ 城市搜索 · 翻页扫描批量投递 · AI 接管聊天 · 自动交换微信/简历  
 > 简历优化 · 沟通建议 · HR 真实姓名/法人识别 · LLM 智能联动  
-> Web 端日常操作 · CLI 端供 AI Agent 调用
+> 多提供商 AI 设置（42 家目录 + 自定义）· 可换向量化服务 · 可换文档解析服务 · 全流程本地运行
 
 <br>
 
 [![Python](https://img.shields.io/badge/Python-≥3.10-3776AB?logo=python&logoColor=white&style=for-the-badge)](https://python.org)
 [![License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
 [![CLI](https://img.shields.io/badge/CLI-18_Commands-ec4899?style=for-the-badge)](#-cli-命令)
-[![Web](https://img.shields.io/badge/Web-Dark_UI-8b5cf6?style=for-the-badge)](#-web-控制台)
-[![AI](https://img.shields.io/badge/AI-DeepSeek%20%7C%20OpenRouter%20%7C%20MiMo-3b82f6?style=for-the-badge)](#-ai-模型配置)
+[![Web](https://img.shields.io/badge/Web-Light_UI-8b5cf6?style=for-the-badge)](#-web-控制台)
+[![AI](https://img.shields.io/badge/AI-多提供商-3b82f6?style=for-the-badge)](#-ai-模型配置)
+[![Tests](https://img.shields.io/badge/Tests-pytest-22c55e?style=for-the-badge)](#-测试)
 
 <br>
 
-[**快速开始**](#-快速开始) · [**Web 控制台**](#-web-控制台) · [**CLI 命令**](#-cli-命令) · [**核心能力**](#-核心能力) · [**AI 配置**](#-ai-模型配置) · [**API**](#-api-端点参考) · [**排障**](#-诊断与排障) · [**架构**](#-技术架构)
+[**快速开始**](#-快速开始) · [**Web 控制台**](#-web-控制台) · [**CLI 命令**](#-cli-命令) · [**核心能力**](#-核心能力) · [**AI 配置**](#-ai-模型配置) · [**API**](#-api-端点参考) · [**隐私**](#-隐私与数据) · [**排障**](#-诊断与排障) · [**架构**](#-技术架构)
 
 <br>
 
@@ -29,6 +30,19 @@ $ offerhelper conversations
 ```
 
 </div>
+
+---
+
+一个跑在自己电脑上的求职工作台：**搜岗位 → 筛条件 → 批量投递 → AI 接管聊天 → 面试辅助**，
+Web 控制台负责日常操作，CLI 负责让 AI Agent / 脚本调用，Electron 外壳可以把两者打包成一个桌面应用。
+
+模型、向量化、文档解析三类服务都做成「选提供商 + 填密钥」的设置项：内置目录覆盖主流平台，
+也支持任意 OpenAI 兼容地址（中转站、自建服务、本地服务）。**所有数据与密钥只存在本地 SQLite，
+不会上传到任何服务器。**
+
+- 🧩 **模型**：42 家提供商目录（照抄 dsh pi-ai）+ 自定义，DeepSeek / OpenRouter / 智谱 / 小米 / Anthropic … 随时切换
+- 🔎 **向量化**：任意 OpenAI 兼容 `/embeddings`（默认硅基流动 BGE-M3），历史 JD 相似度与简历语义检索
+- 📄 **文档解析**：本地解析 / MinerU / LlamaParse / Unstructured / 自定义 HTTP，云端失败自动回退本地
 
 ---
 
@@ -102,8 +116,9 @@ offerhelper server --start --port 8010
 # 2. 浏览器打开 http://127.0.0.1:8010
 #    设置页 → 启动浏览器 → 扫码登录 BOSS 直聘
 
-# 3. 配置 AI
-#    设置页 → AI 模型配置 → 选平台 → 填 Key → 保存
+# 3. 配置 AI（三类服务都在设置页里选提供商）
+#    设置页 → 模型：选一家（DeepSeek / OpenRouter / 智谱 …）或自定义 API → 填 Key → 保存并使用
+#    设置页 → 向量化 / 文档解析：可选，不配也能正常跑
 
 # 4. 搜索 → 一键投递
 #    搜索页 → 选城市 → 输关键词 → 搜索 → 一键投递
@@ -116,6 +131,17 @@ $ offerhelper search "AI Agent" --city 广州 --welfare "双休,五险一金"
 $ offerhelper scan-apply --max-pages 5     # 翻 5 页扫描投递 + 公司去重 + HR 过滤
 $ offerhelper apply-batch                  # 投递所有待投递
 $ offerhelper status                       # 看浏览器+今日统计
+```
+
+### 🖥️ 桌面外壳（可选）
+
+不想开终端的话，`desktop/` 里有一个 Electron 壳：启动画面 → 自动拉起 Python 后端 → 就绪后打开控制台页面，
+关窗时把后端进程一起收掉（前端零改动，页面仍由 FastAPI 自己提供）。
+
+```bash
+cd desktop
+npm install
+npm start          # 需要本机已有 Python 环境（或设置 OFFERHELPER_PYTHON 指向解释器）
 ```
 
 ---
@@ -142,7 +168,7 @@ $ offerhelper status                       # 看浏览器+今日统计
   - **沟通建议** — 冰破话题 + 避雷点 + 跟进话术 + 引导面试 + 沟通风格
 - **🔄 24h 智能缓存** — 三个 AI 端点均带 24h 持久化缓存，避免重复消耗 token
 - **📋 一键复制** — 两个 AI 弹窗均支持「📋 复制」按钮，一键导出为 Markdown 纯文本
-- **⚙️ 设置面板** — AI 多平台（DeepSeek/OpenRouter/小米 MiMo/自定义）、招呼语模板/智能模式、HR 不活跃阈值、公司去重开关
+- **⚙️ 设置面板** — 模型 / 向量化 / 文档解析 三个分区同一套交互：内置目录带出地址与模型、支持自定义 API、密钥只写不读、可点「获取可用模型」；另有招呼语模板/智能模式、HR 不活跃阈值、公司去重开关
 
 ### 键盘可访问 & 移动端适配
 
@@ -242,25 +268,50 @@ $ offerhelper scan-apply --max-pages 5
 
 ## 🤖 AI 模型配置
 
-设置页选平台 → 自动填 Base URL 和模型列表 → 填 Key 即可。
+设置页「模型」分区：**一家提供商一行**，点开才展开编辑卡片。
 
-| 平台 | 自动填充 |
-|------|:--:|
-| DeepSeek | ✅ |
-| OpenRouter | ✅ |
-| 小米 MiMo | ✅ |
-| 自定义（任意 OpenAI 兼容 API） | — |
+- **内置目录**：照抄 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) pi-ai 的 42 个
+  route id（deepseek / openrouter / anthropic / google / groq / moonshotai / zai / xiaomi / minimax …），
+  选中即带出默认地址、密钥环境变量名和模型目录
+- **自定义模型 API**：任何 OpenAI Chat Completions 兼容地址（中转站、自建服务）都行，填地址 + 模型即可
+- 密钥只写不读：页面只显示「API 密钥已配置（sk-…abcd）」，留空 = 保持已存的那把；「获取可用模型」直接问
+  提供商要 `/models` 列表
+- 旧版 `ai_api_key` / `ai_base_url` / `ai_model` 首次读取自动迁移成一家提供商，升级不会丢配置
+
+对话模型、向量化、文档解析是**三套独立的提供商表**：能聊天的模型不一定能向量化，解析服务更是另一类东西。
 
 ### 🔎 向量化（embedding）
 
-历史 JD 相似度、简历语义检索都靠 **BGE-M3**（硅基流动 OpenAI 兼容接口），**不需要本地跑任何模型服务**：
+历史 JD 相似度、简历语义检索都走设置页「向量化」里选中的那家 **OpenAI 兼容 `/embeddings` 服务**，
+**不需要本地跑任何模型服务**：
 
-| 设置项 | 说明 |
-|--------|------|
-| 硅基流动 API Key | 不填则跳过向量检索（RAG 是增强项，主流程照常跑） |
-| 嵌入模型 | 默认 `BAAI/bge-m3`，可换其它 OpenAI 兼容 embedding 模型 |
+| 内置提供商 | 默认地址 | 说明 |
+|------------|----------|------|
+| 硅基流动 | `api.siliconflow.cn/v1` | 默认 `BAAI/bge-m3`（多语言、性价比高） |
+| OpenAI | `api.openai.com/v1` | `text-embedding-3-small` / `-large` |
+| 阿里云百炼 | `dashscope.aliyuncs.com/compatible-mode/v1` | `text-embedding-v4` / `v3` |
+| 智谱 AI | `open.bigmodel.cn/api/paas/v4` | `embedding-3` |
+| Jina / Voyage / Together | 各自地址 | 自带模型目录 |
+| 自定义 Embedding API | 自己填 | 中转站、自建服务都行，协议按 OpenAI `/embeddings` |
 
-> 换模型后历史向量维度会变，旧向量会被自动跳过；重新点一次「简历优化」即可刷新该岗位的向量。
+操作方式和「模型」分区一模一样：**一家一行 → 点开编辑 → 填密钥 → 保存并使用**。密钥只写不读
+（回传只有掩码提示），点「获取可用模型」会问提供商要 `/models` 列表。不配就跳过向量检索（RAG 是增强项，
+主流程照常跑）；换模型后历史向量维度会变，旧向量会被自动跳过，重新点一次「简历优化」即可刷新。
+
+### 📄 文档解析
+
+上传 PDF / DOCX 简历时用哪家解析，同样在设置页选：
+
+| 解析服务 | 需要什么 | 适用场景 |
+|----------|----------|----------|
+| 本地解析（默认） | 什么都不用 | 文字版 PDF / DOCX，最快且免费 |
+| MinerU | [mineru.net](https://mineru.net) Token | 扫描件、双栏排版、公式表格 |
+| LlamaParse | LlamaCloud API Key | 返回 Markdown，按页计费 |
+| Unstructured | Unstructured API Key | 高精度 / fast / ocr_only 三种策略 |
+| 自定义 HTTP 解析 | 自己填地址（可选密钥） | 公司内网服务：POST 一个文件，返回文本 / Markdown |
+
+**云端失败一律回退本地**：网络断了、额度用完、返回空，都只是日志里多一行，简历上传不会失败。
+解析模式（MinerU 语言、LlamaParse 结果类型、Unstructured 策略）在卡片里选，存在提供商自己身上。
 
 ### 🧠 三个 AI 智能体
 
@@ -326,7 +377,7 @@ $ offerhelper scan-apply --max-pages 5
 
 ```
 ├── boss/
-│   ├── app.py                # FastAPI Web 后端
+│   ├── app.py                # FastAPI Web 后端（REST + WebSocket + 设置页/提供商端点）
 │   ├── automation.py         # 自动化投递 + 聊天 + 发简历/微信
 │   ├── company.py            # 公司画像聚合
 │   ├── firefox.py            # BOSS 搜索 + 详情 XHR + 福利筛选
@@ -335,22 +386,27 @@ $ offerhelper scan-apply --max-pages 5
 │   ├── state.py              # SQLite 数据持久化
 │   ├── scraper.py            # 通用抓取工具
 │   ├── rag.py                # JD 历史 RAG 检索
-│   ├── llm_client.py         # LLM 调用客户端
+│   ├── llm_client.py         # 对话调用 + 向量化（提供商现读）
+│   ├── ai_providers.py       # 模型提供商（42 家目录 + 自定义，密钥只写不读）
+│   ├── service_providers.py  # 向量化 / 文档解析提供商（各自独立一张表）
 │   ├── agent/                # AI Agent 框架
 │   │   ├── loop.py           # Agent 主循环
 │   │   ├── tools.py          # 14 个原子工具
 │   │   ├── skills.py         # 3 个复合技能
 │   │   └── prompts.py        # Prompt 模板
-│   └── static/               # Web 前端（HTML + CSS + Vanilla JS，无构建步骤）
+│   └── static/               # Web 前端（手写 HTML/CSS/Vanilla JS，无构建步骤）
 │       ├── dashboard.html    # SPA 骨架
 │       ├── css/style.css     # 浅色主题（设计令牌在 :root）
-│       └── js/               # app / assistant / mock / smart-send
+│       ├── js/               # app / icons / models / services / selects / smart-send / assistant / mock
+│       └── vendor/           # tom-select（MIT，随仓库分发，不走 CDN）
 ├── offerhelper_cli/          # CLI (18 命令)
 │   ├── cli.py / client.py / output.py / schema.json
 ├── interview/                # 面试服务（实时面试辅助 + 模拟面试）
+│   └── assistant/            # parsers.py（文档解析适配器）/ resume.py / agent.py / mock.py …
+├── desktop/                  # Electron 桌面外壳（可选）
 ├── tests/                    # pytest（离线，不联网不启浏览器）
 ├── schema.sql                # SQLite 建表语句（参考，启动时自动建表）
-├── .env.example              # 环境变量示例（数据库路径 / AI Key）
+├── .env.example              # 环境变量示例（数据库路径 / 密钥兜底）
 ├── pyproject.toml            # 打包 + CLI 入口
 ├── SKILL.md                  # Agent 集成指南
 ├── CLAUDE.md                 # 技术说明（给 AI 助手 / 接手维护的人看）
@@ -437,11 +493,30 @@ Web 浏览器                  FastAPI                     BOSS 直聘
 | 后端 | Python ≥ 3.10 + FastAPI |
 | 浏览器 | Playwright + Firefox 持久化 Profile |
 | 数据库 | SQLite（WAL 模式，零部署） |
-| 前端 | 单文件 HTML + Vanilla JS + WebSocket（无构建无 CDN） |
+| 前端 | `dashboard.html` + 手写 CSS/JS 模块 + WebSocket（无构建无 CDN，第三方库随仓库分发） |
+| 桌面 | Electron 外壳（可选，托管 Python 后端进程） |
 | CLI | Click + httpx + JSON 信封 |
-| AI | OpenAI Chat Completions 兼容 API |
-| 向量化 | BGE-M3（硅基流动 `/v1/embeddings`，无本地模型 / 无向量数据库） |
+| AI | 任意 OpenAI Chat Completions 兼容 API（42 家目录 + 自定义，DeepSeek / OpenRouter / 智谱 …） |
+| 向量化 | 任意 OpenAI 兼容 `/embeddings` 服务（默认硅基流动 BGE-M3，无本地模型 / 无向量数据库） |
+| 文档解析 | 本地解析 + MinerU / LlamaParse / Unstructured / 自定义 HTTP（云端失败回退本地） |
 | 风控绕开 | `page.evaluate(fetch)` 浏览器内调用，自动带 cookie/referer |
+
+---
+
+## 🧪 测试
+
+全部用例**离线运行**：不联网、不启浏览器、每个用例一张临时 SQLite，测试里出现真实网络请求就是 bug。
+
+```bash
+pip install -e ".[dev]"        # 装 pytest / ruff
+python -m pytest -q            # 全量
+python -m ruff check boss interview tests
+```
+
+覆盖范围：数据层（建表/迁移/去重/未读标记）、HTTP 契约（settings / 三家提供商端点 / 静态资源）、
+模型提供商（旧键迁移、只写密钥、`/models` 解析）、向量化（分批、错误分支、维度不一致跳过）、
+RAG 相似度、转人工判定、文档解析（本地 / MinerU / LlamaParse / Unstructured / 自定义 + 回退）、
+模拟面试 WebSocket 全流程。
 
 ---
 
@@ -488,8 +563,9 @@ offerhelper status             # 浏览器运行状态
 | 简历摘要 | AI 生成回复素材 + 简历优化依据 |
 | HR 不活跃阈值 | 超过 N 天未活跃自动跳过（默认 7） |
 | 公司去重 | 同一公司只投递一次（默认开启） |
-| AI 配置 | 平台 / Key / Base URL / 模型 |
-| 硅基流动 API Key + 嵌入模型 | BGE-M3 向量检索（可选，不填跳过） |
+| AI 配置 | 提供商 / Key / Base URL / 模型（多提供商，可自定义） |
+| 向量化 | 提供商 / 密钥 / 嵌入模型目录（可选，不填跳过向量检索） |
+| 文档解析 | 本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP（可选，云端失败回退本地） |
 
 ### 数据库表
 
@@ -507,9 +583,23 @@ offerhelper status             # 浏览器运行状态
 
 ## 🔒 隐私与数据
 
-- 所有数据存储在本地，**不上传任何服务器**
-- `.boss_profile/` 已在 `.gitignore` 中，请勿提交
-- AI Key 仅存储在本地 `settings` 表，**请勿在 issue / 截图里贴出**
+这个仓库**只包含代码，不含任何用户数据**。运行时产生的东西全部留在你自己的机器上：
+
+| 数据 | 位置 | 是否进仓库 |
+|------|------|:--:|
+| 投递记录 / HR 会话 / 聊天 / 统计 / 设置 | `.boss_profile/boss_state.db`（可用 `BOSS_DB_PATH` 改位置） | ❌ 已 gitignore |
+| 浏览器登录态（Cookie、扫码后的会话） | `.boss_profile/` 下的 Firefox Profile | ❌ 已 gitignore |
+| 简历原件 / 解析结果 / 块向量缓存（含手机号、邮箱等） | `interview/data/resumes/` | ❌ 已 gitignore |
+| API 密钥（模型 / 向量化 / 文档解析） | 本地 `settings` 表，**只写不读**：接口只回「已配置」+ 掩码提示 | ❌ 从不回传 |
+| 调试截图 / 临时脚本产物 | `_shots/` | ❌ 已 gitignore |
+| `.env` | 项目根目录 | ❌ 已 gitignore |
+
+使用与贡献时的建议：
+
+- 提 issue / 截图前先打码：公司名、HR 姓名、岗位链接、简历内容、密钥掩码之外的部分都不必公开
+- 不要把 `.boss_profile/`、`interview/data/`、浏览器 Profile 打包上传（里面是完整的登录态和聊天记录）
+- 密钥只存在本地，**不要贴进 issue、PR、日志或截图**；怀疑泄露就去平台后台吊销重发
+- 想清空数据：停掉服务后删掉 `.boss_profile/` 与 `interview/data/resumes/` 即可，下次启动会自动重建
 
 ---
 

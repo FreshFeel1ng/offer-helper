@@ -32,7 +32,7 @@ BOSS 直聘（zhipin.com）自动化求职工具，两个进程：
 - **AI 接管聊天**：自动回复 HR（人格化）+ 自动交换微信/简历/电话 + 转人工检测 + BOSS 系统简历索取处理 + DB 未读兜底检测
 - **AI 智能体**：Plan-then-Execute Agent 自主执行求职任务（一次规划→批量执行→异常重规划→总结）
 - **AI 分析**：岗位匹配度分析、简历优化（24h 缓存）、沟通建议（24h 缓存）
-- **面试辅助**：简历解析（MinerU / 本地兜底）→ 关键词/向量双模式检索 → 流式口语化回答
+- **面试辅助**：简历解析（本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP，云端失败回退本地）→ 关键词/向量双模式检索 → 流式口语化回答
 - **模拟面试**：LLM 出题 + 逐轮评分 + 标准答案 + 综合报告（WebSocket 实时推送）
 - **Web 控制台**：`boss/static/` 下的浅色 SPA（HTML + Vanilla JS，无构建步骤、无 CDN）
 - **CLI**：18 条命令，stdout JSON 信封，专为 AI Agent 集成设计
@@ -44,10 +44,11 @@ BOSS 直聘（zhipin.com）自动化求职工具，两个进程：
 | 后端 | Python ≥ 3.10 + FastAPI + Uvicorn |
 | 浏览器自动化 | Playwright + Firefox 持久化 Profile + 注入 JS 反检测（`add_init_script` + `window.__bossApply`） |
 | 数据库 | **只有一份 SQLite**（WAL 模式）：`.boss_profile/boss_state.db`，可用 `BOSS_DB_PATH` 覆盖；9 张表，启动时自动建表 + 补列 |
-| 前端 | `dashboard.html` + `css/style.css` + `js/{app,assistant,mock,smart-send}.js`，Vanilla JS + WebSocket |
+| 前端 | `dashboard.html` + `css/style.css` + `js/{icons,app,models,services,selects,smart-send,assistant,mock}.js`，Vanilla JS + WebSocket |
 | CLI | Click + httpx + JSON 信封 |
-| 对话模型 | OpenAI Chat Completions 兼容 API，设置项 `ai_api_key` / `ai_base_url` / `ai_model`（DeepSeek / OpenRouter / 小米 MiMo / 自定义） |
-| 向量化（embedding） | **BGE-M3**（硅基流动 OpenAI 兼容 `/v1/embeddings`），设置项 `siliconflow_api_key` / `embedding_model`（默认 `BAAI/bge-m3`）。**不依赖任何本地模型服务** |
+| 对话模型 | OpenAI Chat Completions 兼容 API，**多提供商**（`boss/ai_providers.py`，存 `ai_providers` JSON）：目录照抄 dsh pi-ai 的 42 个 route id（deepseek / openrouter / anthropic / google / zai / xiaomi …）+ 自定义；当前生效的是 `ai_active_provider` + `ai_model`，旧版 `ai_api_key` / `ai_base_url` 首次读取自动迁移 |
+| 向量化（embedding） | 任意 **OpenAI 兼容 `/embeddings`** 服务，**多提供商**（`boss/service_providers.py`，存 `embedding_providers` JSON）：内置目录硅基流动 / OpenAI / 阿里云百炼 / 智谱 / Jina / Voyage / Together + 自定义；当前生效的是 `embedding_active_provider` + `embedding_model`（默认 `BAAI/bge-m3`），旧版 `siliconflow_api_key` 首次读取自动迁移。**不依赖任何本地模型服务** |
+| 文档解析 | **多服务**（存 `parser_providers` JSON）：本地（pdfplumber / PyMuPDF / PyPDF2 / python-docx）+ MinerU / LlamaParse / Unstructured / 自定义 HTTP，云端失败自动回退本地；旧版 `mineru_api_token` 首次读取自动迁移 |
 | 向量检索 | numpy 内存余弦相似度（无向量数据库），向量以 JSON 存 SQLite / 简历块缓存文件 |
 | 包管理 | hatchling + pyproject.toml（`pip install -e .` 注册 `offerhelper` 入口） |
 
@@ -59,7 +60,11 @@ boss/                          # 主服务包（FastAPI + 浏览器自动化）
 ├── automation.py              # 投递/聊天自动化（JS 原生点击 + Playwright 兜底、风控退避、未读兜底、回复上限）
 ├── firefox.py                 # BOSS 搜索 + 详情 XHR + ANTI_DETECT JS 注入 + window.__bossApply
 ├── replier.py                 # AI 回复生成 + 招呼语 + 转人工判定（明显关键词秒判 + AI 兜底）
-├── llm_client.py              # 对话 API 调用 + BGE-M3 向量化（get_embeddings / get_embedding）
+├── llm_client.py              # 对话 API 调用 + 向量化（get_embeddings / get_embedding，提供商来自 service_providers）
+├── ai_providers.py            # 模型提供商配置（多提供商 + 模型目录 + 只写密钥 + /models 探测）；
+│                              #   第三方目录照抄 dsh pi-ai 的 42 个 route id（地址/密钥环境变量同名同源）
+├── service_providers.py       # 向量化 / 文档解析提供商（两类各存一张表：embedding_providers / parser_providers）；
+│                              #   同一套校验 + 只写密钥 + 旧键迁移，另带 resolve_embedding() / resolve_parser()
 ├── rag.py                     # 历史 JD RAG：矩阵化余弦相似度 + few-shot 上下文拼装
 ├── state.py                   # SQLite 数据层（9 张表 + 迁移 + 线程本地连接）
 ├── company.py                 # 公司画像聚合（岗位聚合 + HR 聚合 + 法人识别 + smart-send）
@@ -73,10 +78,15 @@ boss/                          # 主服务包（FastAPI + 浏览器自动化）
 │   ├── skills.py              # 3 个复合技能（smart_scan / prepare_application / smart_apply）
 │   └── loop.py                # AgentLoop：规划→执行→重规划→总结（最多 10 步）
 └── static/
-    ├── dashboard.html         # SPA 骨架（结构 + 内联样式片段）
+    ├── dashboard.html         # SPA 骨架（结构 + 内联样式片段）；CSS/JS 一律写 ?v=__V__，
+    │                          #   `GET /` 时按 static/ 最新 mtime 填版本，改完不用手改版本号
     ├── css/style.css          # 浅色主题样式（颜色全走 :root 令牌）
     └── js/
+        ├── icons.js           # 内联 SVG 图标表 + hydrate/set/togglePassword 小工具
         ├── app.js             # 主逻辑：搜索/投递/会话/设置（含 setting ↔ 后端字段映射）
+        ├── models.js          # 设置页「模型」分区：提供商行 + 一次一张编辑卡片 + 获取可用模型
+        ├── services.js        # 设置页「向量化」「文档解析」分区（同一套交互，各调 /api/ai/{kind}/*）
+        ├── selects.js         # tom-select 下拉增强
         ├── assistant.js       # 实时面试辅助面板
         ├── mock.js            # 模拟面试面板（WS /ws/mock）
         └── smart-send.js      # 智能投递面板
@@ -85,11 +95,12 @@ interview/                     # 面试服务（独立进程，默认 8001）
 ├── main.py                    # FastAPI 入口：/api/health + 注册 assistant 路由
 ├── assistant/
 │   ├── config.py              # 配置（优先读 boss_state 的 settings 表，回退环境变量）
-│   ├── llm_client.py          # 对话（chat/achat/achat_stream）+ BGE-M3 embed（httpx 直连，无框架）
+│   ├── llm_client.py          # 对话（chat/achat/achat_stream）+ embed（提供商现读，httpx 直连，无框架）
 │   ├── agent.py               # 实时面试回答 Agent（分类 → 检索简历 → 流式生成 → token 统计）
 │   ├── classifier.py          # 问题分类（技术/行为/系统设计/编码/项目/职业/薪资/通用/追问 9 类）
 │   ├── speech.py              # 语音转写文本清洗 + 完整问句判定 + 问句抽取
-│   ├── resume.py              # 简历解析（MinerU → 本地兜底）+ 结构化 + 关键词/向量双模式检索
+│   ├── parsers.py            # 文档解析适配器：本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP + 本地回退
+│   ├── resume.py              # 简历解析（委托 parsers）+ 结构化 + 关键词/向量双模式检索
 │   ├── mock.py                # 模拟面试会话（出题/评分/标准答案/报告，含历史薄弱点靶向出题）
 │   ├── mock_routes.py         # 模拟面试 WebSocket 路由（/ws/mock）
 │   ├── routes.py              # 实时面试辅助 REST + WebSocket（/ws/assistant）
@@ -108,8 +119,11 @@ offerhelper_cli/               # CLI 子包（18 条命令）
 tests/                         # pytest（离线、不联网、不启浏览器）
 ├── conftest.py                # BOSS_DB_PATH 指向临时库；每个用例清空数据重建
 ├── test_state.py              # 数据层：建表/设置/去重/未读标记/embedding 存取/模拟面试落库
-├── test_api.py                # 主服务 HTTP 契约：health/status/stats/doctor/settings/agent tools/静态资源
-├── test_llm_client.py         # BGE-M3 批量向量化、错误分支、max_tokens 透传、无 Ollama 回归守卫
+├── test_api.py                # 主服务 HTTP 契约：health/status/stats/doctor/settings/agent tools/提供商端点/静态资源
+├── test_ai_providers.py       # 模型提供商：旧配置迁移、只写密钥、模型目录校验、切换/删除、/models 解析
+├── test_service_providers.py  # 向量化/文档解析提供商：旧键迁移、只写密钥、解析模式、测试连接
+├── test_doc_parse.py          # 文档解析：本地/自定义/MinerU/LlamaParse/Unstructured + 云端失败回退本地
+├── test_llm_client.py         # 向量化批量调用、错误分支、max_tokens 透传、无 Ollama 回归守卫
 ├── test_rag.py                # 相似度排序/阈值/exclude_url/维度不兼容/上下文拼装
 ├── test_replier.py            # 转人工：关键词秒判、AI 兜底、AI 失败降级、上下文拼接
 └── test_mock_interview.py     # 模拟面试 WebSocket 全流程（假 LLM）
@@ -129,7 +143,7 @@ FastAPI (boss/app.py)  ←──HTTP───  offerhelper CLI (offerhelper_cli/
   ├── automation.py   ──Playwright/Firefox──►  zhipin.com
   │   │                ──page.evaluate()────►  window.__bossApply（注入 JS 原生操作）
   ├── replier.py      ──httpx───────────────►  对话 API（设置页配置）
-  ├── rag.py          ──get_embeddings()────►  BGE-M3 /v1/embeddings
+  ├── rag.py          ──get_embeddings()────►  向量化提供商 /v1/embeddings（设置页「向量化」）
   │                   ──numpy 余弦───────────►  applications.embedding（SQLite）
   ├── state.py        ──sqlite3─────────────►  .boss_profile/boss_state.db
   ├── company.py      ──聚合查询─────────────►  内存 + DB
@@ -141,7 +155,8 @@ FastAPI (boss/app.py)  ←──HTTP───  offerhelper CLI (offerhelper_cli/
   interview/main.py
     ├── assistant/routes.py    ──WS /ws/assistant──►  实时面试辅助
     ├── assistant/agent.py     ──achat_stream──────►  对话 API（流式）
-    ├── assistant/resume.py    ──embed()───────────►  BGE-M3 + 块向量缓存
+    ├── assistant/resume.py    ──parsers.parse──►  文档解析服务（设置页「文档解析」）+ 本地回退
+    ├── assistant/resume.py    ──embed()───────────►  向量化提供商 + 块向量缓存
     └── mock_routes.py         ──WS /ws/mock───────►  模拟面试（出题/评分/报告）
 ```
 
@@ -158,7 +173,7 @@ SQLite（WAL），文件 `.boss_profile/boss_state.db`。`init_db()` 做三件�
 | `messages` | 聊天消息（`ai_generated` 标记 AI 代发） |
 | `shortlists` | 候选池 |
 | `daily_stats` | 每日统计 |
-| `settings` | KV 配置（含 `ai_*` / `siliconflow_api_key` / `embedding_model` 等敏感信息） |
+| `settings` | KV 配置（含 `ai_providers` / `embedding_providers` / `parser_providers` 三张 JSON 提供商表 + 各自的 `*_active_*` 指针；密钥只写不读，`GET /api/settings` 回 `*_configured` + 掩码 `*_hint`，且**不返回**这几张提供商表） |
 | `offline_interview_locations` | 线下面试地点登记 |
 | `token_usage` | LLM/embedding token 用量（成本统计） |
 | `mock_interviews` | 模拟面试记录（题目/评分/报告） |
@@ -183,7 +198,10 @@ SQLite（WAL），文件 `.boss_profile/boss_state.db`。`init_db()` 做三件�
 | 记录 | `GET /api/wechat-exchanges`, `GET /api/transfer-requests`, `GET /api/offline-interview-locations` | 微信交换/转人工/线下面试地点 |
 | 地理 | `GET /api/geo/cities\|districts\|areas` | 城市/区/商圈 BOSS 编码 |
 | 候选池 | `GET\|POST /api/shortlists`, `DELETE /api/shortlists/{sid}` | 候选池增删查 |
-| 设置 | `GET\|PUT /api/settings` | KV 配置读写 |
+| 设置 | `GET\|PUT /api/settings` | KV 配置读写（密钥只写：留空=保持，`clear_keys` 显式清除） |
+| 模型 | `GET /api/ai/providers`, `PUT\|DELETE /api/ai/providers/{id}`, `POST /api/ai/active\|discover\|test` | 设置页「模型」：提供商 / 模型目录 / 当前模型切换 / `/models` 探测与连通性测试 |
+| 向量化 | `GET /api/ai/embedding/providers`, `PUT\|DELETE /api/ai/embedding/providers/{id}`, `POST /api/ai/embedding/active\|discover\|test` | 设置页「向量化」：任意 OpenAI 兼容 embedding 提供商 / 模型目录 / 切换 / 探测 |
+| 文档解析 | `GET /api/ai/parser/providers`, `PUT\|DELETE /api/ai/parser/providers/{id}`, `POST /api/ai/parser/active\|test` | 设置页「文档解析」：本地 / MinerU / LlamaParse / Unstructured / 自定义，带解析模式；`test` 只探可达与密钥 |
 | 模拟面试 | `GET /api/mock/list`, `GET /api/mock/{id}`, `DELETE /api/mock/{id}` | 面试记录回顾 |
 | 面试子服务 | `GET /api/assistant/status`, `POST /api/assistant/start\|stop\|resume/upload` | 8001 服务进程管理 + 简历上传 |
 | Agent | `GET /api/agent/tools`, `POST /api/agent/run` | Plan-then-Execute Agent |
@@ -243,17 +261,37 @@ SQLite（WAL），文件 `.boss_profile/boss_state.db`。`init_db()` 做三件�
 
 ## 关键设计决策
 
-### 向量化只走 BGE-M3，不再有本地模型
-`boss/llm_client.get_embeddings()` 是唯一入口：硅基流动 `/v1/embeddings`，批量（默认 16 条/请求），
-返回按 `index` 归位，token 用量写入 `token_usage`。配置优先级：设置表 `siliconflow_api_key` /
-`embedding_model` → 环境变量 `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` → 默认
-`https://api.siliconflow.cn/v1` + `BAAI/bge-m3`。
+### 向量化 / 文档解析：和「模型」同一套提供商心智
+三类服务各存各的提供商表，互不牵连 —— 能聊天的模型不一定会向量化，解析服务更是另一类东西：
 
-未配 Key 时 **抛 RuntimeError 而不是崩溃**：RAG 是增强项，`rag.py` 捕获后跳过检索、主流程照常跑。
-面试模块 `assistant/llm_client.embed()` 打同一个接口（同样的分批 + `index` 归位）。
+| 服务 | 存储键 | 当前指针 | 目录 |
+|------|--------|----------|------|
+| 对话模型 | `ai_providers` | `ai_active_provider` + `ai_model` | dsh pi-ai 的 42 个 route id + 自定义 |
+| 向量化 | `embedding_providers` | `embedding_active_provider` + `embedding_model` | 硅基流动 / OpenAI / 百炼 / 智谱 / Jina / Voyage / Together + 自定义 |
+| 文档解析 | `parser_providers` | `parser_active_provider`（模式存在 provider 的 `mode` 里） | 本地 / MinerU / LlamaParse / Unstructured + 自定义 HTTP |
 
-**换 embedding 模型会让历史向量失效**：`similar_jds` 会跳过维度不一致的历史向量（打印条数），
-重新点一次「简历优化」即可覆盖该岗位的向量。
+共同规则：一家一行、密钥只写不读（`public_view` 只给 `key_configured` + `key_hint`，留空 = 保持已存的那把）、
+内置目录项自带默认地址与密钥环境变量名、没有模型/没配好的提供商不抢「当前使用」的位置。
+
+`boss/llm_client.get_embeddings()` 是向量化的唯一入口：批量（默认 16 条/请求），返回按 `index` 归位，token
+用量写入 `token_usage`。配置由 `service_providers.resolve_embedding()` 现读（设置页 → 环境变量
+`SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` → 什么都没配就返回空）；**没配就抛 RuntimeError 而不是崩溃**，
+RAG 是增强项，`rag.py` / 面试检索捕获后跳过向量、主流程照常跑。
+
+**换 embedding 模型会让历史向量失效**：`similar_jds` 会跳过维度不一致的历史向量（打印条数），简历块缓存按
+`embedding_model` 名比对，重新点一次「简历优化」/ 重传简历即可刷新。
+
+### 文档解析：云端失败一律回退本地
+`interview/assistant/parsers.py` 是唯一入口，`resume.py` 只调用 `parse_document()`：
+
+- `local`：pdfplumber → PyMuPDF → PyPDF2 / python-docx / 纯文本，不联网、不要密钥（`interview/requirements.txt` 里那几个包是可选的，缺了自动跳过）
+- `mineru`：POST `/file-urls/batch` → PUT 上传 → 轮询 `/extract-results/batch/<id>` → 下 zip 取 markdown（语言走 `mode`）
+- `llamaparse`：POST `/api/parsing/upload` → 轮询 job → GET `/result/{markdown|text}`
+- `unstructured`：一次 POST 拿回元素列表，拼 `text`（策略走 `mode`）
+- `custom`：POST multipart（字段 `file`，可选 `mode`），返回纯文本 / Markdown / JSON 里的 `text|markdown|content|data`
+
+适配器按 `resolve_parser()["adapter"]` 选：内置提供商用自己的 id，自定义提供商一律走 `custom`。任何一步失败
+（网络、额度、格式不认识、返回空）都记日志后回退本地，**上传简历不会因为第三方服务趴窝而彻底失败**。
 
 ### 历史 JD RAG 检索（boss/rag.py）
 相似度阈值 0.55，取 top-5（调用方各取 3）。实现上把所有历史向量拼成一个矩阵，归一化后**一次矩阵乘法**
@@ -310,7 +348,7 @@ JS 内用原生 DOM API 完成「找按钮 → `dispatchEvent(MouseEvent)` → �
 
 ### 面试辅助的检索链路
 问题进来 → `speech.py` 清洗/判完整问句 → `classifier.py` 规则分类（9 类）→ `resume.py` 取上下文
-（`keyword` 关键词打分 或 `vector` BGE-M3 块向量 + 块缓存 `_embeddings/*.json`，失败自动回退关键词）
+（`keyword` 关键词打分 或 `vector` 语义向量 + 块缓存 `_embeddings/*.json`，模型名对不上自动作废，失败回退关键词）
 → `agent.py` 拼 messages → `achat_stream` 流式 SSE 解析 → 逐段推送 `answer_chunk`。
 
 ### 模拟面试
@@ -329,8 +367,8 @@ python -m pytest tests/test_rag.py -v
 - `BOSS_DB_PATH` 在 conftest 导入时指向临时目录，**任何用例都不允许碰真实的 `.boss_profile/boss_state.db`**；
   `fresh_db` 自动夹具每个用例清空数据并重新写入默认设置（只清数据、不删库文件 —— TestClient 在自己的
   线程里持有 SQLite 连接，Windows 上删文件会 WinError 32）。
-- 所有 LLM / embedding 调用必须 monkeypatch（`boss.llm_client.httpx.*`、`assistant.llm_client.achat`），
-  测试里出现真实网络请求就是 bug。
+- 所有 LLM / embedding / 文档解析调用必须 monkeypatch（`boss.llm_client.httpx.*`、`assistant.llm_client.achat`、
+  `assistant.parsers.httpx.Client`），测试里出现真实网络请求就是 bug。
 - `test_llm_client.py::test_no_ollama_left_in_codebase` 是回归守卫：扫描全仓库，禁止再引入本地 Ollama 依赖。
 
 ## 常用命令
@@ -362,9 +400,9 @@ python -m ruff check boss interview tests
 
 | 项目 | 位置 |
 |------|------|
-| 对话模型 | 设置页（存 `settings` 表）：`ai_api_key` / `ai_base_url` / `ai_model` |
-| 向量化 | 设置页：`siliconflow_api_key` / `embedding_model`（默认 `BAAI/bge-m3`） |
-| 简历解析 | 设置页：`mineru_api_token`（可选，失败回退 PyMuPDF） |
+| 对话模型 | 设置页「模型」（存 `settings` 表）：`ai_providers` 提供商数组 + `ai_active_provider` + `ai_model`；`llm_client._load_ai_config()` 走 `ai_providers.resolve_active()`，无提供商时回退旧版 `ai_api_key` / `ai_base_url` |
+| 向量化 | 设置页「向量化」（存 `settings` 表）：`embedding_providers` 提供商数组 + `embedding_active_provider` + `embedding_model`（默认 `BAAI/bge-m3`）；`llm_client` / 面试模块都走 `service_providers.resolve_embedding()`，没配置时回退环境变量 `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` |
+| 文档解析 | 设置页「文档解析」：`parser_providers` + `parser_active_provider`；没配置就是本地解析，`MINERU_API_TOKEN` 环境变量仍可兜底 |
 | 浏览器 | `boss/config.yaml`（headless / profile_dir，`firefox.py` 使用） |
 | 投递参数 | 设置页：招呼语模板/模式、每日上限、回复间隔、HR 不活跃阈值、公司去重 |
 | CLI 后端地址 | 环境变量 `OFFERHELPER_API`（默认 `http://127.0.0.1:8010`） |

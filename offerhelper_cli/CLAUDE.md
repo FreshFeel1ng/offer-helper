@@ -1,10 +1,10 @@
 # CLAUDE.md — offerhelper_cli/
 
-> BOSS 直聘 CLI 子包 — 18 条命令 + HTTP 客户端 + JSON 信封输出 + Agent 工具描述
+> BOSS 直聘 CLI 子包 — 20 条命令 + HTTP 客户端 + JSON 信封输出 + Agent 工具描述
 
 ## 概述
 
-`offerhelper_cli/` 是 BOSS 直聘求职助手的命令行前端。通过 `offerhelper` 命令与 FastAPI 后端（`boss_app.py`）交互，
+`offerhelper_cli/` 是 BOSS 直聘求职助手的命令行前端。通过 `offerhelper` 命令与 FastAPI 后端（`python -m boss.app`）交互，
 专为 AI Agent 集成和终端用户设计。所有 stdout 输出采用统一 JSON 信封格式，
 stderr 输出日志，exit code 0=成功 1=失败。
 
@@ -13,7 +13,7 @@ stderr 输出日志，exit code 0=成功 1=失败。
 | 文件 | 用途 |
 |------|------|
 | `__init__.py` | 空（标记为 Python 包） |
-| `cli.py` | 18 条 Click 命令定义（含 `_kill_boss_app` 进程管理） |
+| `cli.py` | 20 条 Click 命令定义（含 `_kill_boss_app` 进程管理） |
 | `client.py` | httpx HTTP 客户端（调用 FastAPI 后端） |
 | `output.py` | JSON 信封输出工具（ok / fail / emit） |
 | `schema.json` | AI Agent 工具描述 JSON（供 LLM function calling 消费） |
@@ -24,9 +24,10 @@ stderr 输出日志，exit code 0=成功 1=失败。
 pip install -e .        # pyproject.toml 注册 entry point offerhelper
 ```
 
-配置后端地址：环境变量 `OFFERHELPER_API`（默认 `http://127.0.0.1:8010`）。
+配置后端地址：环境变量 `OFFERHELPER_API`（默认 `http://127.0.0.1:8010`）；
+`server` / `restart` 找不到项目时可设 `OFFERHELPER_PROJECT`。
 
-## 命令清单（18 条）
+## 命令清单（20 条）
 
 ### 系统管理
 
@@ -86,8 +87,7 @@ pip install -e .        # pyproject.toml 注册 entry point offerhelper
 {
   "ok": true,
   "command": "search",
-  "data": { ... },
-  "pagination": { "count": 30, "page": 1 },
+  "data": { "jobs_found": 23, "saved": 23, "jobs": [ ... ] },
   "error": null
 }
 ```
@@ -122,7 +122,7 @@ client.apply_batch(urls)                     # POST /api/jobs/apply-batch
 client.status()                              # GET /api/status
 client.stats()                               # GET /api/stats
 client.doctor()                              # GET /api/doctor
-client.company_preview(keyword, city, ...)   # POST /api/companies/preview
+client.company_preview(keyword, city, ...)   # GET /api/companies/preview
 client.smart_send(...)                       # POST /api/companies/smart-send
 ```
 
@@ -132,8 +132,8 @@ client.smart_send(...)                       # POST /api/companies/smart-send
 
 `cli.py` 内置精确进程杀死逻辑，避免误杀其他 Python 进程：
 
-1. **优先 psutil**：遍历所有 python 进程，只杀 cmdline 包含 `boss_app.py` 的
-2. **兜底 wmic**：旧 Windows 系统用 `wmic process where` 精确匹配
+1. **优先 psutil**：遍历所有 python 进程，只杀 cmdline 命中 `-m boss.app` / `boss/app.py` / 旧版 `boss_app.py` 的
+2. **兜底 PowerShell CIM**：没有 psutil 时用 `Get-CimInstance Win32_Process` 精确匹配（新版 Windows 已移除 wmic）
 3. **保护自身**：跳过当前 CLI 进程的 PID
 
 ## schema.json

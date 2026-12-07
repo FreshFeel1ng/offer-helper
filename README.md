@@ -2,47 +2,70 @@
 
 # 🎯 offer-helper
 
-### AI 驱动的智能求职助手 · Web 控制台 + CLI + 桌面外壳
+### AI 驱动的求职自动化工作台 · Web 控制台 + CLI + 桌面外壳
 
-> 60+ 城市搜索 · 翻页扫描批量投递 · AI 接管聊天 · 自动交换微信/简历  
-> 简历优化 · 沟通建议 · HR 真实姓名/法人识别 · LLM 智能联动  
-> 多提供商 AI 设置（42 家目录 + 自定义）· 可换向量化服务 · 可换文档解析服务 · 全流程本地运行
+> 岗位搜索 · 多维筛选 · 批量投递 · AI 接管聊天 · 微信/简历自动交换  
+> JD 匹配分析 · 简历优化 · 沟通建议 · 实时面试辅助 · 模拟面试  
+> 模型 / 向量化 / 文档解析三类服务都能换提供商 · 数据与密钥只存本地
 
 <br>
 
 [![Python](https://img.shields.io/badge/Python-≥3.10-3776AB?logo=python&logoColor=white&style=for-the-badge)](https://python.org)
 [![License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
-[![CLI](https://img.shields.io/badge/CLI-18_Commands-ec4899?style=for-the-badge)](#-cli-命令)
+[![CLI](https://img.shields.io/badge/CLI-20_Commands-ec4899?style=for-the-badge)](#-cli-20-条命令)
 [![Web](https://img.shields.io/badge/Web-Light_UI-8b5cf6?style=for-the-badge)](#-web-控制台)
-[![AI](https://img.shields.io/badge/AI-多提供商-3b82f6?style=for-the-badge)](#-ai-模型配置)
-[![Tests](https://img.shields.io/badge/Tests-pytest-22c55e?style=for-the-badge)](#-测试)
+[![AI](https://img.shields.io/badge/AI-多提供商-3b82f6?style=for-the-badge)](#-ai-能力)
 
 <br>
 
-[**快速开始**](#-快速开始) · [**Web 控制台**](#-web-控制台) · [**CLI 命令**](#-cli-命令) · [**核心能力**](#-核心能力) · [**AI 配置**](#-ai-模型配置) · [**API**](#-api-端点参考) · [**隐私**](#-隐私与数据) · [**排障**](#-诊断与排障) · [**架构**](#-技术架构)
+[**项目简介**](#-项目简介) · [**安装**](#-安装) · [**快速开始**](#-快速开始) · [**Web 控制台**](#-web-控制台) · [**CLI**](#-cli-20-条命令) · [**面试服务**](#-面试服务-8001) · [**API**](#-api-参考) · [**隐私**](#-隐私与数据) · [**排障**](#-排障)
 
 <br>
 
 ```
-$ offerhelper search "AI Agent" --city 广州 --welfare "双休,五险一金"
-$ offerhelper scan-apply --max-pages 5
-$ offerhelper conversations
+offerhelper search "Python" --city 广州 --welfare 双休,五险一金
+offerhelper scan-apply
+offerhelper smart-send --keyword 后端 --city 深圳 --yes
 ```
 
 </div>
 
 ---
 
-一个跑在自己电脑上的求职工作台：**搜岗位 → 筛条件 → 批量投递 → AI 接管聊天 → 面试辅助**，
-Web 控制台负责日常操作，CLI 负责让 AI Agent / 脚本调用，Electron 外壳可以把两者打包成一个桌面应用。
+## 📌 项目简介
 
-模型、向量化、文档解析三类服务都做成「选提供商 + 填密钥」的设置项：内置目录覆盖主流平台，
-也支持任意 OpenAI 兼容地址（中转站、自建服务、本地服务）。**所有数据与密钥只存在本地 SQLite，
-不会上传到任何服务器。**
+offer-helper 是一个**跑在自己电脑上**的求职工作台，把 BOSS 直聘（zhipin.com）上重复的体力活交给程序：
+搜索、筛条件、批量投递、盯着 HR 回复、按 JD 优化简历、面试前临时抱佛脚。
 
-- 🧩 **模型**：42 家提供商目录（照抄 dsh pi-ai）+ 自定义，DeepSeek / OpenRouter / 智谱 / 小米 / Anthropic … 随时切换
-- 🔎 **向量化**：任意 OpenAI 兼容 `/embeddings`（默认硅基流动 BGE-M3），历史 JD 相似度与简历语义检索
-- 📄 **文档解析**：本地解析 / MinerU / LlamaParse / Unstructured / 自定义 HTTP，云端失败自动回退本地
+- **两个进程**：主服务 `8010`（FastAPI + Playwright 浏览器自动化 + AI），面试服务 `8001`（实时面试辅助 + 模拟面试）
+- **三套界面**：Web 控制台（日常操作，浅色单页应用，无构建步骤）、CLI `offerhelper`（20 条命令，stdout 只输出 JSON）、
+  Electron 桌面外壳（可选，双击启动、自动拉起后端）
+- **三类 AI 服务都能换**：对话模型（42 家提供商目录 + 自定义）、向量化（任意 OpenAI 兼容 `/embeddings`）、
+  文档解析（本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP）
+- **本地优先**：投递记录、聊天、简历、向量、密钥全在本地 SQLite / 本地文件里，不上传任何服务器
+
+```
+设置页配置 AI → 启动浏览器扫码登录 → 搜索岗位 → 一键投递 → AI 接管聊天 → 面试辅助
+```
+
+---
+
+## ✨ 功能一览
+
+| 模块 | 能力 |
+|------|------|
+| 🔍 搜索 | 全国城市（BOSS 全量城市列表，断网回退 50+ 个常用城市）；薪资 / 经验 / 学历 / 公司规模 / 融资阶段 / 福利关键词多维筛选；多区、多规模组合 |
+| 🚀 投递 | 智能投递（Web + CLI，走 `/api/companies/*`：按公司聚合、挑最高职级 HR、批量投递）；CLI 单个投递 / 批量投递 / 扫描当前页投递；公司去重（中缀/后缀变体模糊匹配）；HR 活跃度过滤；法人（Boss 身份）优先排序 |
+| 💬 聊天 | AI 自动接管回复（人格化，2-4 句）；自动交换微信 / 简历 / 电话；BOSS 系统简历索取自动同意；转人工检测；未读消息 DOM + DB 双重兜底 |
+| 🧠 AI 分析 | JD 匹配度（分数 / 匹配技能 / 差距 / 决策 / 风险 / 建议问题）；简历优化（6 维度建议 + 项目改写示例）；沟通建议（破冰 / 避雷 / 跟进 / 引导面试）。后两者 24h 缓存 |
+| 🤖 AI Agent | Plan-then-Execute：一次规划 → 批量执行 → 异常重规划 → 总结；17 个工具（14 原子 + 3 复合技能），WebSocket 实时推送思考过程 |
+| 🎤 面试辅助 | 简历上传解析（多解析服务）→ 问题分类 → 关键词 / 向量双模式检索 → 流式口语化回答；模拟面试：出题 → 逐轮评分 → 标准答案 → 综合报告 |
+| ⚙️ 设置 | 模型 / 向量化 / 文档解析三个「提供商 + 密钥」分区，个人资料、招呼语（模板 / 智能）、频率限制、过滤规则、调试开关 |
+| ⌨️ CLI | 20 条命令，`stdout` 只有 JSON 信封，专供 AI Agent / 脚本调用 |
+| 🖥️ 桌面 | Electron 外壳：启动画面 → 拉起 Python 后端 → 载入控制台，关窗一起退出 |
+
+> 「知识库」「知识库问答」两个标签页 UI 已就位，但后端尚未接入（`loadKbStats` / `doKbImport` / `qaAsk` 还是空函数），
+> 目前请以「模拟面试」与「AI面试」使用面试相关能力。
 
 ---
 
@@ -52,565 +75,540 @@ Web 控制台负责日常操作，CLI 负责让 AI Agent / 脚本调用，Electr
 |---|------|
 | ✅ | 仅用于**个人账号**求职辅助 |
 | ✅ | 每日投递有**上限**（默认 15 条，可调） |
-| ✅ | 风控触发时**自动冷却退避** |
+| ✅ | 风控触发时**自动冷却退避**（rate_limit 120s / captcha 600s / banned 3600s，连续触发翻倍） |
 | ❌ | 不得批量注册、商业采集、规避风控 |
 | ❌ | 触发风控时立即停止自动化，回平台手动操作 |
 
 ---
 
-## 💡 为什么用 offer-helper
-
-| 传统流程 | offer-helper |
-|----------|---------------------|
-| 打开网页逐个搜索 | `offerhelper search` 一行搜全国 |
-| 手动翻页看薪资 | 福利筛选一键过滤双休五险一金 |
-| 翻 5 页找 1 个合适的 | 「翻 5 页一键投递」自动扫描多页 |
-| 看到重复公司还投递 | 公司去重 + 中缀/后缀变体模糊匹配 |
-| 不活跃 HR 的邀请浪费每日上限 | HR 活跃度抓取 + 自动跳过长期不活跃 |
-| 逐一点「立即沟通」 | 一键批量投递 + 进度条 + 取消按钮 |
-| 时刻盯手机回复 HR | AI 自动接管聊天（2-4 句/人格化） |
-| HR 要微信/简历手动发 | 触发自动识别 + 走 BOSS 安全通道 |
-| 忘了跟谁聊过什么 | Web 控制台全记录 + 投递漏斗 |
-| 不会写招呼语 | 智能模式：AI 读 JD + 简历优化 → 3 痛点 + 效果付费话术 |
-| 不知道 HR 要聊啥 | AI 沟通建议：冰破话题 / 避雷 / 跟进 / 引导面试 |
-| 简历海投没回应 | AI 简历优化：JD 匹配差距 + 项目改写示例 |
-
-**Web 控制台** 适合日常操作，**CLI** 适合 AI Agent / 脚本调用。两套界面共用同一套后端、同一份数据。
-
----
-
 ## 📦 安装
+
+要求 **Python ≥ 3.10**。主服务与 CLI：
 
 ```bash
 git clone https://github.com/FreshFeel1ng/offer-helper.git
 cd offer-helper
-pip install -e .              # 含 CLI 入口 offerhelper
-playwright install firefox    # 浏览器自动化
+
+pip install -e .              # 主服务依赖 + 注册 offerhelper 命令
+playwright install firefox    # 浏览器自动化（首次需要下载 Firefox）
 ```
 
-> Windows 平台若 `playwright install` 失败，参阅[诊断与排障](#-诊断与排障)。
+面试服务可选（实时面试辅助 / 模拟面试 / 简历解析要用）：
+
+```bash
+pip install -r interview/requirements.txt
+```
+
+> Windows 若 `playwright install` 失败，见[排障](#-排障)。
 
 ### 🗄️ 数据库（零配置）
 
-本地 SQLite，**不需要安装任何数据库服务**：首次启动自动建表，数据文件在 `.boss_profile/boss_state.db`。
+SQLite（WAL 模式），首次启动自动建表，文件默认在 `.boss_profile/boss_state.db`：
 
 ```bash
-# 想换位置就设环境变量（可选）
 cp .env.example .env
-# 编辑 .env：BOSS_DB_PATH=D:/data/offer_helper.db
+# 编辑 .env 可改：BOSS_DB_PATH=D:/data/offer_helper.db
 ```
 
-> 共 9 张表：投递记录、HR 会话、聊天消息、设置、每日统计、候选池、线下面试地点、Token 用量统计、模拟面试记录。
-> 表结构见 [`schema.sql`](schema.sql)（仅供参考，程序启动时会自动建表 + 给老库补列）。
+共 9 张表：投递记录、HR 会话、聊天消息、候选池、每日统计、设置、线下面试地点、Token 用量、模拟面试记录。
+表结构见 [`schema.sql`](schema.sql)（参考用，程序启动时会自动建表并给老库补列）。
 
 ---
 
 ## 🚀 快速开始
 
 ```bash
-# 1. 启动后台服务
-python boss/app.py --port 8010
-# 或 CLI 启动
+# 1. 启动主服务（必须是 -m boss.app：boss 是包，直接跑文件会 ImportError）
+python -m boss.app --port 8010
+#    或者用 CLI 在后台起一个：
 offerhelper server --start --port 8010
 
-# 2. 浏览器打开 http://127.0.0.1:8010
-#    设置页 → 启动浏览器 → 扫码登录 BOSS 直聘
+# 2. 打开控制台
+#    http://127.0.0.1:8010
 
-# 3. 配置 AI（三类服务都在设置页里选提供商）
-#    设置页 → 模型：选一家（DeepSeek / OpenRouter / 智谱 …）或自定义 API → 填 Key → 保存并使用
-#    设置页 → 向量化 / 文档解析：可选，不配也能正常跑
+# 3. 设置页 → 模型 → 选一家提供商（或自定义 API）→ 填密钥 → 保存并使用
+#    「向量化」「文档解析」可选，不配也能正常跑
 
-# 4. 搜索 → 一键投递
-#    搜索页 → 选城市 → 输关键词 → 搜索 → 一键投递
+# 4. 顶部「启动浏览器」→ 扫码登录 BOSS 直聘
+
+# 5. 岗位搜索 → 填关键词 → 搜索 → 智能投递（「一键投递」按钮暂为占位）
+#    批量投递走 CLI 更稳：offerhelper scan-apply
 ```
 
-CLI 极简流程：
-
-```bash
-$ offerhelper search "AI Agent" --city 广州 --welfare "双休,五险一金"
-$ offerhelper scan-apply --max-pages 5     # 翻 5 页扫描投递 + 公司去重 + HR 过滤
-$ offerhelper apply-batch                  # 投递所有待投递
-$ offerhelper status                       # 看浏览器+今日统计
-```
-
-### 🖥️ 桌面外壳（可选）
-
-不想开终端的话，`desktop/` 里有一个 Electron 壳：启动画面 → 自动拉起 Python 后端 → 就绪后打开控制台页面，
-关窗时把后端进程一起收掉（前端零改动，页面仍由 FastAPI 自己提供）。
-
-```bash
-cd desktop
-npm install
-npm start          # 需要本机已有 Python 环境（或设置 OFFERHELPER_PYTHON 指向解释器）
-```
+可选参数：`--host`（默认 `127.0.0.1`）、`--auto-start`（启动时顺手拉起浏览器）。
 
 ---
 
 ## 💻 Web 控制台
 
-> 浅色简洁风（参考 DSH 设计语言：中性灰阶 + 单一蓝色主色）单文件 SPA，无构建步骤、无外部 CDN。
+浅色简洁风（中性灰阶 + 单一蓝色主色），手写 HTML/CSS/Vanilla JS，**无构建步骤、无 CDN**
+（`tom-select` 随仓库分发）。
 
-### 主要功能
+| 标签页 | 状态 | 说明 |
+|--------|:----:|------|
+| 岗位搜索 | ✅ | 卡片视图（薪资/公司/规模/行业/区域/HR 活跃度/法人标记）、多维筛选、批量搜索、智能投递弹窗；「一键投递」按钮仍是占位（用智能投递或 CLI） |
+| 投递记录 | ✅ | 投递漏斗（待投递 → 已投递 → HR 回复 → 面试）、按状态筛选；「一键投递待投递」按钮仍是占位 |
+| 聊天 | ✅ | 微信风格气泡、AI 代发角标、未读红点、手动发送、暂停/恢复 AI |
+| 微信记录 | ✅ | 已交换的 HR 微信列表 |
+| 转人工 | ✅ | HR 要求转人工的会话 |
+| 设置 | ✅ | 模型 / 向量化 / 文档解析 / 个人资料 / 招呼语 / 高级设置 / 系统 |
+| AI Agent | ✅ | 输入求职目标，实时看规划与执行步骤 |
+| 模拟面试 | ✅ | 需要面试服务（8001）：出题、作答、评分、报告 |
+| AI 面试 | ✅ | 实时面试辅助面板（语音转写、流式回答、简历上传、启动/停止 8001 服务） |
+| 知识库 | 🚧 | 导入表单已就位，后端未接 |
+| 知识库问答 | 🚧 | 同上 |
 
-- **🔍 岗位搜索** — 60+ 城市分组、薪资/经验/学历/规模/融资阶段多维筛选、福利关键词过滤、批量关键词一行一个
-- **🃏 两列卡片视图** — 标题/薪资/公司/城市/状态/HR 活跃度一目了然
-  - 🏛 **法人识别**：HR 姓名 == 法人时自动标 `法人直聘`
-  - 🏢 公司信息：@公司名 · 规模 · 行业
-  - 📍 区域细化：城市 · 区 · 商圈
-  - 📝 JD 摘要：前 120 字
-  - ⏱ HR 活跃度三色标签（绿/橙/红）
-- **🚀 一键投递 / 翻 5 页** — 进度条带 shimmer 扫光动画，可中途取消
-- **📊 投递漏斗** — 待投递 → 已投递 → HR 回复 → 面试 4 步可视化
-- **💬 微信风格聊天** — 头像气泡布局、AI 代发小角标、未读小红点、顶部「我·AI代发」标签右对齐
-- **🧠 AI 三大智能体**：
-  - **岗位分析** — 匹配度百分比 + 关键技能 + 差距建议 + 决策（值得投/谨慎/放弃）+ 风险点 + 建议问题
-  - **简历优化** — 核心结论 + JD 核心要求 + 匹配差距 + 关键词 + 项目改写示例 + 立即行动清单
-  - **沟通建议** — 冰破话题 + 避雷点 + 跟进话术 + 引导面试 + 沟通风格
-- **🔄 24h 智能缓存** — 三个 AI 端点均带 24h 持久化缓存，避免重复消耗 token
-- **📋 一键复制** — 两个 AI 弹窗均支持「📋 复制」按钮，一键导出为 Markdown 纯文本
-- **⚙️ 设置面板** — 模型 / 向量化 / 文档解析 三个分区同一套交互：内置目录带出地址与模型、支持自定义 API、密钥只写不读、可点「获取可用模型」；另有招呼语模板/智能模式、HR 不活跃阈值、公司去重开关
-
-### 键盘可访问 & 移动端适配
-
-`:focus-visible` 焦点环、响应式布局（窄屏侧栏自动收起为图标列、岗位卡片单列、统计/漏斗 2 列）。
+顶部有全局状态点（浏览器在线 / 监控中）、今日待投递数，以及「启动浏览器」「停止」按钮；设置页底部有「重新扫码登录」。
 
 ---
 
-## 🛠️ CLI 命令
+## ⚙️ 设置页
 
-安装后即获 `offerhelper` 命令，stdout 仅输出 JSON，AI Agent 友好。
+| 分区 | 内容 |
+|------|------|
+| 模型 | 一家提供商一行：42 家内置目录（照抄 dsh pi-ai）+ 自定义 API；密钥只写不读；「获取可用模型」问提供商要 `/models` |
+| 向量化 | 任意 OpenAI 兼容 `/embeddings` 服务（默认硅基流动 BGE-M3），历史 JD 相似度、简历语义检索 |
+| 文档解析 | 本地解析 / MinerU / LlamaParse / Unstructured / 自定义 HTTP；云端失败自动回退本地 |
+| 个人资料 | 所在城市、微信号、简历摘要（AI 聊天与简历优化的素材） |
+| 招呼语 | 固定模板（`{job_title}` 占位）或智能模式（AI 读 JD + 简历生成）+ 自定义 Prompt |
+| 高级设置 | 每日投递上限、回复间隔、会话冷却、HR 不活跃跳过阈值、公司去重、自动回复开关、回复风格、系统 Prompt、LLM 上下文日志 |
+| 系统 | 保存设置、重新扫码登录、浏览器/监控状态 |
 
-### 18 条命令
+> 密钥只写不读：接口只回「已配置」+ 掩码提示（`sk-…abcd`），留空表示保持已存的那把。
+> 旧版 `ai_api_key` / `siliconflow_api_key` / `mineru_api_token` 首次读取会自动迁移成对应提供商。
 
-| 命令 | 说明 | 示例 |
+---
+
+## 🤖 AI 能力
+
+### 模型提供商
+
+- **内置目录**：42 个 route id（deepseek / openrouter / anthropic / google / groq / moonshotai / zai / xiaomi / minimax /
+  qwen-token-plan …），选中即带出默认地址、密钥环境变量名和模型目录
+- **自定义**：任何 OpenAI Chat Completions 兼容地址（中转站、自建服务）
+- 对话、向量化、文档解析是**三套独立配置**，互不影响
+
+### 三个智能体（`/api/jobs/*`）
+
+1. **岗位分析** `POST /api/jobs/analyze` — 匹配度、匹配/缺失技能、决策（值得投/谨慎/放弃）、风险、建议提问
+2. **简历优化** `POST /api/jobs/optimize-resume` — 核心结论、JD 核心要求、匹配差距、关键词、项目改写示例、行动清单（24h 缓存）
+3. **沟通建议** `POST /api/jobs/chat-suggestion` — 破冰话题、避雷点、跟进话术、引导面试、沟通风格（24h 缓存）
+
+### Agent（`/api/agent/run`）
+
+Plan-then-Execute：一次规划 → 按序执行 → 异常重规划 → 总结，默认 12 步（`max_steps` 可调），优先用复合技能：
+
+| 工具 | 说明 |
+|------|------|
+| `search_jobs` / `list_jobs` / `get_job_detail` | 搜索、列出、读取岗位详情 |
+| `analyze_jd` / `optimize_resume_for_jd` / `get_chat_suggestion` | 三个 AI 能力 |
+| `apply_job` / `batch_apply` | 投递 |
+| `list_conversations` / `get_chat_messages` / `generate_reply` | 会话相关 |
+| `get_status` / `get_stats` / `preview_companies` | 状态、统计、公司画像 |
+| ⚡ `smart_scan` | 搜索 + 批量 AI 分析（替代 search→detail×N→analyze×N） |
+| ⚡ `prepare_application` | 详情 + 匹配 + 简历优化 + 沟通策略，一步到位 |
+| ⚡ `smart_apply` | 分析 + 匹配门槛 + 自动投递，达标才投 |
+
+---
+
+## 🎤 面试服务 8001
+
+独立进程，主服务通过 `/api/assistant/start|stop` 管理它（也可以在「AI面试」标签页里点按钮）。
+手动启动：
+
+```bash
+pip install -r interview/requirements.txt
+cd interview
+python -m uvicorn main:app --port 8001
+```
+
+| 能力 | 说明 |
+|------|------|
+| 实时面试辅助 | 语音转写文本 → 问题分类（技术/行为/系统设计/编码/项目/职业/薪资/通用/追问）→ 检索简历 → 流式口语化回答 |
+| 简历解析 | `/api/assistant/resume/upload`：按设置页选中的解析服务解析 PDF/DOCX，LLM 抽取项目与工作经历 |
+| 语义检索 | `keyword` 关键词打分 或 `vector` 向量余弦（块向量缓存 `interview/data/resumes/<session>/_embeddings/`，失败回退关键词） |
+| 模拟面试 | `/ws/mock`：出题（含历史薄弱点靶向）、逐轮评分、标准答案、综合报告，报告落 `mock_interviews` 表 |
+
+> 解析服务默认「本地解析」，扫描件/双栏 PDF 建议在设置页换成 MinerU 等云端服务；云端失败会自动回退本地。
+
+---
+
+## 🛠️ CLI 20 条命令
+
+安装后即获得 `offerhelper` 命令。`stdout` 只输出 JSON，`stderr` 输出日志/进度，`exit 0` 成功 / `exit 1` 失败。
+
+| 命令 | 用法 | 说明 |
 |------|------|------|
-| `offerhelper search` | 搜索岗位 | `offerhelper search "AI Agent" --city 广州 --welfare "双休,五险一金"` |
-| `offerhelper scan` | 翻页扫描（不投递） | `offerhelper scan --max-pages 3` |
-| `offerhelper scan-apply` | 翻页扫描投递（公司去重 + HR 过滤） | `offerhelper scan-apply --max-pages 5` |
-| `offerhelper status` | 浏览器状态 + 今日统计 | `offerhelper status` |
-| `offerhelper stats` | 投递转化漏斗 | `offerhelper stats` |
-| `offerhelper jobs` | 岗位列表 | `offerhelper jobs --status pending --limit 10` |
-| `offerhelper apply` | 投递单个 | `offerhelper apply <job_url>` |
-| `offerhelper apply-batch` | 批量投递待投递 | `offerhelper apply-batch` |
-| `offerhelper conversations` | HR 会话列表 | `offerhelper conversations` |
-| `offerhelper chat` | 查看聊天记录 | `offerhelper chat 1` |
-| `offerhelper send` | 手动发消息 | `offerhelper send 1 --msg "你好"` |
-| `offerhelper analyze` | AI 分析岗位匹配度 | `offerhelper analyze <job_url> --title "AI开发"` |
-| `offerhelper shortlist` | 候选池增删查 | `offerhelper shortlist list` |
-| `offerhelper login` | 触发扫码登录 | `offerhelper login` |
-| `offerhelper schema` | 输出工具描述 JSON | `offerhelper schema` |
-| `offerhelper doctor` | 环境诊断 | `offerhelper doctor` |
-| `offerhelper version` | 版本号 | `offerhelper version` |
-| `offerhelper server` | 管理后台服务 | `offerhelper server --start` |
+| `version` | `offerhelper version` | 版本号 |
+| `schema` | `offerhelper schema` | 输出 Agent 工具描述（JSON） |
+| `search` | `offerhelper search "Python" --city 广州 --welfare 双休 --count 40` | 搜索岗位（`--count` 默认 60） |
+| `status` | `offerhelper status` | 浏览器状态 |
+| `stats` | `offerhelper stats` | 投递漏斗 |
+| `jobs` | `offerhelper jobs --status pending --limit 20` | 岗位列表（pending / applied / replied） |
+| `apply` | `offerhelper apply <job_url>` | 投递单个 |
+| `apply-batch` | `offerhelper apply-batch --status pending` | 批量投递数据库里的待投递 |
+| `scan` | `offerhelper scan` | 扫描**当前浏览器页面**的岗位（不投递） |
+| `scan-apply` | `offerhelper scan-apply` | 扫描当前页面并批量投递 |
+| `smart-send` | `offerhelper smart-send --keyword 后端 --city 深圳 --yes` | 搜索 → 按公司分组 → 挑最高 HR → 批量投递（`--districts 440118,440113`、`--company-size 302,303` 多维过滤，`--yes` 跳过确认） |
+| `conversations` | `offerhelper conversations` | HR 会话列表 |
+| `chat` | `offerhelper chat 1` | 查看某个会话的消息 |
+| `send` | `offerhelper send 1 --msg "你好"` | 手动发消息 |
+| `analyze` | `offerhelper analyze <job_url> --title Python后端 --company XX --desc "JD 文本"` | AI 岗位分析 |
+| `shortlist` | `offerhelper shortlist list` / `add --job-url <url> --title X --company Y` / `remove --id 3` | 候选池 |
+| `login` | `offerhelper login` | 触发重新扫码登录 |
+| `doctor` | `offerhelper doctor` | 环境诊断（Python / 浏览器 / 登录态 / AI Key / 今日统计） |
+| `server` | `offerhelper server --start --port 8010` / `--stop` | 后台启动/停止主服务；不带参数则查运行状态 |
+| `restart` | `offerhelper restart --port 8010` | 杀旧进程 + 起新服务（只匹配 boss 服务进程，不动其他 python） |
 
-### 输出格式
+> `scan` / `scan-apply` 作用于**当前浏览器页面**：先 `offerhelper search` 或在控制台搜完，再执行。
+> 没有 `--max-pages` 之类的翻页参数（旧文档里的写法已失效）。
+
+### 输出信封
 
 ```json
 {
   "ok": true,
   "command": "search",
-  "data": [{ "title": "AI开发", "company": "XX科技", "salary": "20-30K" }],
-  "pagination": { "page": 1, "has_more": true, "total": 15 },
+  "data": {
+    "jobs_found": 23,
+    "saved": 23,
+    "jobs": [{ "title": "Python后端", "company": "XX科技", "salary": "20-30K", "url": "..." }]
+  },
   "error": null
 }
 ```
 
-- `stdout` — 仅 JSON
-- `stderr` — 日志/进度
-- exit `0` 成功，exit `1` 失败
+- `ok` / `command` / `data` / `error` 四个键固定存在；`data` 就是后端接口返回的 JSON 原文
+- 失败时 `ok: false`、`data: null`、`error` 带原因（如 `HTTP 503: 浏览器未启动...`）
+- 日志与进度走 `stderr`，`stdout` 只有上面这一段 JSON
 
-### AI Agent 集成
+### Agent / 脚本集成
 
 ```bash
-# 1. 获取工具清单
-$ offerhelper schema
-
-# 2. 检查登录
-$ offerhelper status
-# → {"ok": true, "data": {"browser_running": true}}
-
-# 3. 搜索岗位
-$ offerhelper search "Golang" --city 北京
-# → {"ok": true, "data": [...], "total": 23}
-
-# 4. 翻页扫描投递
-$ offerhelper scan-apply --max-pages 5
+offerhelper doctor                    # 环境是否就绪
+offerhelper server --start            # 确保后端在跑
+offerhelper schema                    # 拿工具清单（function calling 用）
+offerhelper search "Golang" --city 北京
+offerhelper analyze <job_url>          # 分析单个岗位
+offerhelper smart-send --keyword 后端 --city 深圳 --yes
 ```
 
-> 详细集成指南见 [SKILL.md](SKILL.md)
+CLI 的后端地址可用 `OFFERHELPER_API` 覆盖（默认 `http://127.0.0.1:8010`）。
 
 ---
 
-## 🌟 核心能力
+## 🖥️ 桌面外壳（可选）
 
-| 功能 | Web | CLI |
-|------|:--:|:--:|
-| 🔍 60+ 城市搜索 + 福利筛选 | ✅ | ✅ |
-| 🚀 一键批量投递 + 进度条 + 取消 | ✅ | ✅ |
-| 📄 翻页扫描投递（默认 5 页） | ✅ | ✅ |
-| 🏢 公司去重（中缀/后缀变体模糊匹配） | ✅ | ✅ |
-| ⏱ HR 活跃度抓取 + 跳过长期不活跃 | ✅ | ✅ |
-| 👤 HR 真实姓名/头衔/活跃度 | ✅ | — |
-| 🏛 法人识别 + 法人直聘标签 | ✅ | — |
-| 🧠 AI JD 分析（匹配度+技能+差距+决策+风险） | ✅ | ✅ |
-| 📋 AI 简历优化（24h 缓存 + 项目改写） | ✅ | — |
-| 💬 AI 沟通建议（24h 缓存 + 话题方向） | ✅ | — |
-| 🤖 AI 自动回复（多平台模型） | ✅ | — |
-| 🔄 LLM 联动（招呼语参考简历优化） | ✅ | — |
-| 📱 自动交换微信/简历/电话 | ✅ | — |
-| 💬 微信风格聊天界面 | ✅ | — |
-| 📊 投递转化漏斗 | ✅ | ✅ |
-| 📌 本地候选池 | ✅ | ✅ |
-| 🩺 环境诊断 | — | ✅ |
-| 🧩 AI Agent 集成 | — | ✅ |
+`desktop/` 是一个 Electron 壳：启动画面 → 自动拉起 Python 后端 → 就绪后载入控制台 → 关窗时收掉后端进程。
+前端零改动（页面、静态资源、WebSocket 仍由 FastAPI 提供）。
 
----
-
-## 🤖 AI 模型配置
-
-设置页「模型」分区：**一家提供商一行**，点开才展开编辑卡片。
-
-- **内置目录**：照抄 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) pi-ai 的 42 个
-  route id（deepseek / openrouter / anthropic / google / groq / moonshotai / zai / xiaomi / minimax …），
-  选中即带出默认地址、密钥环境变量名和模型目录
-- **自定义模型 API**：任何 OpenAI Chat Completions 兼容地址（中转站、自建服务）都行，填地址 + 模型即可
-- 密钥只写不读：页面只显示「API 密钥已配置（sk-…abcd）」，留空 = 保持已存的那把；「获取可用模型」直接问
-  提供商要 `/models` 列表
-- 旧版 `ai_api_key` / `ai_base_url` / `ai_model` 首次读取自动迁移成一家提供商，升级不会丢配置
-
-对话模型、向量化、文档解析是**三套独立的提供商表**：能聊天的模型不一定能向量化，解析服务更是另一类东西。
-
-### 🔎 向量化（embedding）
-
-历史 JD 相似度、简历语义检索都走设置页「向量化」里选中的那家 **OpenAI 兼容 `/embeddings` 服务**，
-**不需要本地跑任何模型服务**：
-
-| 内置提供商 | 默认地址 | 说明 |
-|------------|----------|------|
-| 硅基流动 | `api.siliconflow.cn/v1` | 默认 `BAAI/bge-m3`（多语言、性价比高） |
-| OpenAI | `api.openai.com/v1` | `text-embedding-3-small` / `-large` |
-| 阿里云百炼 | `dashscope.aliyuncs.com/compatible-mode/v1` | `text-embedding-v4` / `v3` |
-| 智谱 AI | `open.bigmodel.cn/api/paas/v4` | `embedding-3` |
-| Jina / Voyage / Together | 各自地址 | 自带模型目录 |
-| 自定义 Embedding API | 自己填 | 中转站、自建服务都行，协议按 OpenAI `/embeddings` |
-
-操作方式和「模型」分区一模一样：**一家一行 → 点开编辑 → 填密钥 → 保存并使用**。密钥只写不读
-（回传只有掩码提示），点「获取可用模型」会问提供商要 `/models` 列表。不配就跳过向量检索（RAG 是增强项，
-主流程照常跑）；换模型后历史向量维度会变，旧向量会被自动跳过，重新点一次「简历优化」即可刷新。
-
-### 📄 文档解析
-
-上传 PDF / DOCX 简历时用哪家解析，同样在设置页选：
-
-| 解析服务 | 需要什么 | 适用场景 |
-|----------|----------|----------|
-| 本地解析（默认） | 什么都不用 | 文字版 PDF / DOCX，最快且免费 |
-| MinerU | [mineru.net](https://mineru.net) Token | 扫描件、双栏排版、公式表格 |
-| LlamaParse | LlamaCloud API Key | 返回 Markdown，按页计费 |
-| Unstructured | Unstructured API Key | 高精度 / fast / ocr_only 三种策略 |
-| 自定义 HTTP 解析 | 自己填地址（可选密钥） | 公司内网服务：POST 一个文件，返回文本 / Markdown |
-
-**云端失败一律回退本地**：网络断了、额度用完、返回空，都只是日志里多一行，简历上传不会失败。
-解析模式（MinerU 语言、LlamaParse 结果类型、Unstructured 策略）在卡片里选，存在提供商自己身上。
-
-### 🧠 三个 AI 智能体
-
-#### 1️⃣ AI 岗位分析 — `/api/jobs/analyze`
-
-基于 JD + 简历摘要 + 公司信息，输出：
-
-```json
-{
-  "match_score": 75,
-  "summary": "匹配度高",
-  "decision": "worth_apply",
-  "matched_skills": ["Python", "FastAPI", "PostgreSQL"],
-  "missing_skills": ["Kubernetes"],
-  "reasons": ["技能栈高度吻合", "公司处于上升期"],
-  "risks": ["薪资可能低于预期", "加班强度需确认"],
-  "suggested_questions": ["团队规模？", "晋升机制？"]
-}
+```bash
+cd desktop
+npm install
+npm start
 ```
 
-#### 2️⃣ AI 简历优化 — `/api/jobs/optimize-resume`
-
-针对 JD 给出 6 大维度优化建议，**24h 缓存 + DB 持久化**：
-
-- 💡 一句话核心结论
-- 🎯 JD 核心要求
-- ⚠ 匹配差距（最需要补的方向）
-- ✏️ 优化建议（按模块分卡片，含 当前/建议/原因）
-- 🔑 建议加入的关键词
-- 📝 项目改写示例
-- ✅ 立即行动清单
-
-#### 3️⃣ AI 沟通建议 — `/api/jobs/chat-suggestion`
-
-针对 HR 个性化沟通策略，**24h 缓存 + DB 持久化**：
-
-- 💬 冰破话题（5 个不同角度 + 怎么聊 + 具体话术）
-- ⚠ 踩雷避坑（千万别说的）
-- 📌 跟进话术（对方不回复怎么优雅跟进）
-- ✅ 引导面试（如何把对话推向面试）
-- 💡 沟通风格（语气/态度建议）
-
-#### 智能招呼语联动
-
-打招呼语生成时**自动注入简历优化结果**，使首条招呼语紧扣 JD 与简历匹配点：
-
-```
-[之前] 你好，我对贵公司的 AI Agent 岗位很感兴趣...
-[联动后] 你好，我方向是 AI Agent——LLM 工具调用、RAG 检索、Agent 编排...（参考简历优化结果中的关键词）
-```
-
-### 智能招呼语模式
-
-切到「智能（AI 读 JD）」后，AI 会根据岗位描述自动生成 3 个痛点 + 效果付费话术，例如：
-
-> 老板，我的方向是【AI 运营】方向——【智能客服搭建】、【私域 SOP 沉淀】、【数据看板搭建】，按效果付费，做不到不拿底薪，聊聊？
-
-提示词可在设置页「智能跟进 Prompt」自定义。
+需要本机已有可用的 Python 环境；解释器优先级：`OFFERHELPER_PYTHON` 环境变量 → 项目 `.venv` → `python` / `python3`。
 
 ---
 
 ## 📁 项目结构
 
 ```
-├── boss/
-│   ├── app.py                # FastAPI Web 后端（REST + WebSocket + 设置页/提供商端点）
-│   ├── automation.py         # 自动化投递 + 聊天 + 发简历/微信
-│   ├── company.py            # 公司画像聚合
-│   ├── firefox.py            # BOSS 搜索 + 详情 XHR + 福利筛选
-│   ├── geo.py                # 城市/区/规模 BOSS 编码映射
-│   ├── replier.py            # AI 回复 + 招呼语 + 简历优化上下文
-│   ├── state.py              # SQLite 数据持久化
-│   ├── scraper.py            # 通用抓取工具
-│   ├── rag.py                # JD 历史 RAG 检索
-│   ├── llm_client.py         # 对话调用 + 向量化（提供商现读）
-│   ├── ai_providers.py       # 模型提供商（42 家目录 + 自定义，密钥只写不读）
-│   ├── service_providers.py  # 向量化 / 文档解析提供商（各自独立一张表）
-│   ├── agent/                # AI Agent 框架
-│   │   ├── loop.py           # Agent 主循环
-│   │   ├── tools.py          # 14 个原子工具
-│   │   ├── skills.py         # 3 个复合技能
-│   │   └── prompts.py        # Prompt 模板
-│   └── static/               # Web 前端（手写 HTML/CSS/Vanilla JS，无构建步骤）
-│       ├── dashboard.html    # SPA 骨架
-│       ├── css/style.css     # 浅色主题（设计令牌在 :root）
-│       ├── js/               # app / icons / models / services / selects / smart-send / assistant / mock
-│       └── vendor/           # tom-select（MIT，随仓库分发，不走 CDN）
-├── offerhelper_cli/          # CLI (18 命令)
-│   ├── cli.py / client.py / output.py / schema.json
-├── interview/                # 面试服务（实时面试辅助 + 模拟面试）
-│   └── assistant/            # parsers.py（文档解析适配器）/ resume.py / agent.py / mock.py …
-├── desktop/                  # Electron 桌面外壳（可选）
-├── tests/                    # pytest（离线，不联网不启浏览器）
-├── schema.sql                # SQLite 建表语句（参考，启动时自动建表）
-├── .env.example              # 环境变量示例（数据库路径 / 密钥兜底）
-├── pyproject.toml            # 打包 + CLI 入口
-├── SKILL.md                  # Agent 集成指南
-├── CLAUDE.md                 # 技术说明（给 AI 助手 / 接手维护的人看）
-└── setup.sh
+boss/                          # 主服务（FastAPI + 浏览器自动化 + AI）
+├── app.py                     # 入口：REST + WebSocket + 后台监控 + Agent + 面试子服务管理
+├── automation.py              # 投递 / 聊天 / 简历微信交换（JS 原生操作 + Playwright 兜底）
+├── firefox.py                 # BOSS 搜索 + 详情 XHR + 反检测注入（window.__bossApply）
+├── replier.py                 # AI 回复 + 招呼语 + 转人工判定
+├── rag.py                     # 历史 JD RAG（矩阵化余弦）
+├── llm_client.py              # 对话调用 + 向量化
+├── ai_providers.py            # 模型提供商（42 家目录 + 自定义）
+├── service_providers.py       # 向量化 / 文档解析提供商
+├── company.py                 # 公司画像聚合
+├── geo.py                     # 城市 / 区 / 商圈编码（BOSS 接口 + 静态兜底）
+├── state.py                   # SQLite 数据层（9 张表 + 迁移）
+├── agent/                     # Plan-then-Execute Agent（prompts / tools / skills / loop）
+└── static/                    # Web 控制台（dashboard.html + css + js + vendor）
+
+interview/                     # 面试服务（独立进程 8001）
+├── main.py
+└── assistant/
+    ├── routes.py              # REST + WS /ws/assistant
+    ├── mock_routes.py         # WS /ws/mock
+    ├── parsers.py             # 文档解析适配器（本地 / MinerU / LlamaParse / Unstructured / 自定义）
+    ├── resume.py              # 简历解析 + 知识库（关键词 / 向量）
+    ├── agent.py / classifier.py / speech.py / mock.py
+    └── config.py / llm_client.py
+
+offerhelper_cli/               # CLI（20 命令，JSON 信封）
+desktop/                       # Electron 外壳
+tests/                         # pytest（离线、不联网、不启浏览器）
+schema.sql                     # 建表语句参考
+CLAUDE.md                      # 工程说明（模块边界 / 数据契约 / 改动禁区）
+SKILL.md                       # 给外部 AI Agent 的 CLI 契约
 ```
 
 ---
 
-## 🔌 API 端点参考
+## 🔌 API 参考
+
+主服务默认 `http://127.0.0.1:8010`。所有接口返回 JSON。
 
 <details>
-<summary>点击展开完整 API 列表</summary>
+<summary><b>点击展开完整端点列表</b></summary>
 
-### 岗位
+### 系统与诊断
 
 | 方法 | 端点 | 说明 |
 |------|------|------|
-| `POST` | `/api/jobs/search` | 搜索岗位 |
-| `GET` | `/api/jobs` | 岗位列表（支持 `?status=&limit=`） |
+| `GET` | `/` | Web 控制台页面 |
+| `GET` | `/static/*` | 静态资源 |
+| `GET` | `/api/health` | 健康检查 |
+| `GET` | `/api/status` | 浏览器 / 监控状态 |
+| `GET` | `/api/stats` | 投递漏斗 |
+| `GET` | `/api/doctor` | 环境诊断 |
+| `GET` | `/api/llm-stats` | Token 用量统计 |
+| `POST` | `/api/system/start\|stop\|relogin\|heartbeat\|navigate-chat` | 浏览器生命周期 |
+| `POST` | `/api/monitor/pause\|resume` | 自动回复监控 |
+| `GET` | `/api/offline-interview-locations` | 线下面试地点（按城市分组） |
+
+### 岗位与投递
+
+| 方法 | 端点 | 说明 |
+|------|------|------|
+| `POST` | `/api/jobs/search` | 搜索岗位（keyword / city / welfare / districts / areas / company_size / limit） |
+| `GET` | `/api/jobs` | 岗位列表（`?status=&limit=`） |
+| `GET` | `/api/jobs/{id}` | 岗位详情 |
+| `POST` | `/api/jobs/scan` | 扫描当前页面 |
+| `POST` | `/api/jobs/scan-and-apply` | 扫描并投递 |
 | `POST` | `/api/jobs/apply` | 投递单个 |
-| `POST` | `/api/jobs/apply-batch` | 批量投递待投递 |
-| `POST` | `/api/jobs/scan-and-apply` | 翻页扫描投递 |
+| `POST` | `/api/jobs/apply-batch` | 批量投递 |
 | `POST` | `/api/jobs/{id}/skip` | 跳过 |
-| `POST` | `/api/jobs/analyze` | AI JD 分析（带 decision/risks） |
+| `POST` | `/api/jobs/analyze` | AI 匹配度分析 |
 | `POST` | `/api/jobs/optimize-resume` | AI 简历优化（24h 缓存） |
 | `POST` | `/api/jobs/chat-suggestion` | AI 沟通建议（24h 缓存） |
+| `GET` | `/api/companies/preview` | 公司画像 / 候选公司（keyword / company / company_id / districts / company_size / areas / mode） |
+| `POST` | `/api/companies/smart-send` | 智能投递（单公司或 targets 批量） |
+| `GET` `POST` | `/api/shortlists` | 候选池列表 / 添加 |
+| `DELETE` | `/api/shortlists/{sid}` | 移除候选 |
 
-### 候选池
-
-| 方法 | 端点 | 说明 |
-|------|------|------|
-| `GET` | `/api/shortlists` | 候选池 |
-| `POST` | `/api/shortlists` | 添加 |
-| `DELETE` | `/api/shortlists/{id}` | 取消 |
-
-### 聊天
+### 聊天与会话
 
 | 方法 | 端点 | 说明 |
 |------|------|------|
 | `GET` | `/api/conversations` | 会话列表 |
-| `GET` | `/api/conversations/{id}/messages` | 消息记录 |
+| `POST` | `/api/conversations/sync-list` | 从页面同步会话列表 |
+| `GET` | `/api/conversations/{id}` | 会话详情 |
+| `GET` | `/api/conversations/{id}/messages` | 消息记录（`?limit=`） |
+| `POST` | `/api/conversations/{id}/sync` | 同步消息 |
 | `POST` | `/api/conversations/{id}/send` | 手动发消息 |
-| `POST` | `/api/conversations/{id}/sync` | 同步会话 |
-| `POST` | `/api/conversations/{id}/pause` | 暂停 AI 自动回复 |
-| `POST` | `/api/conversations/{id}/resume` | 开启 AI 自动回复 |
-| `GET` | `/api/wechat-exchanges` | 已交换的微信记录 |
+| `POST` | `/api/conversations/{id}/open` | 在浏览器里打开 |
+| `POST` | `/api/conversations/{id}/pause\|resume` | 暂停 / 恢复 AI 回复 |
+| `GET` | `/api/wechat-exchanges` | 已交换微信 |
+| `GET` | `/api/transfer-requests` | 转人工请求 |
 
-### 系统
+### 地理
 
 | 方法 | 端点 | 说明 |
 |------|------|------|
-| `GET` | `/api/status` | 浏览器状态 |
-| `GET` | `/api/stats` | 投递漏斗 |
-| `GET` | `/api/doctor` | 环境诊断 |
-| `GET` | `/api/settings` | 读取设置 |
-| `PUT` | `/api/settings` | 更新设置 |
-| `POST` | `/api/system/start` | 启动浏览器 |
-| `POST` | `/api/system/stop` | 停止 |
-| `POST` | `/api/system/relogin` | 重新扫码 |
-| `POST` | `/api/system/heartbeat` | 心跳检测 |
-| `POST` | `/api/system/navigate-chat` | 导航到聊天页 |
-| `WS` | `/ws` | 实时推送 |
+| `GET` | `/api/geo/cities` | 城市分档（全量 / 热门 / 省会 / 按省分组，6h 缓存） |
+| `GET` | `/api/geo/districts` | 某城市的区/商圈 |
+| `GET` | `/api/geo/areas` | 某城市的行政区域（6 位 code） |
+
+### 设置与 AI 服务
+
+| 方法 | 端点 | 说明 |
+|------|------|------|
+| `GET` `PUT` | `/api/settings` | KV 设置读写（密钥只写：留空 = 保持；`clear_keys` 显式清除） |
+| `GET` | `/api/ai/providers` | 模型提供商安全视图（含目录、当前使用） |
+| `PUT` `DELETE` | `/api/ai/providers/{id}` | 新增/更新/删除模型提供商 |
+| `POST` | `/api/ai/active` | 切换当前模型提供商 / 模型 |
+| `POST` | `/api/ai/discover` | 拉取提供商 `/models` 列表 |
+| `POST` | `/api/ai/test` | 测试模型提供商连接 |
+| `GET` | `/api/ai/embedding/providers` | 向量化提供商 |
+| `PUT` `DELETE` | `/api/ai/embedding/providers/{id}` | 增删改 |
+| `POST` | `/api/ai/embedding/active\|discover\|test` | 切换 / 拉模型列表 / 测试连接 |
+| `GET` | `/api/ai/parser/providers` | 文档解析提供商 |
+| `PUT` `DELETE` | `/api/ai/parser/providers/{id}` | 增删改 |
+| `POST` | `/api/ai/parser/active\|test` | 切换 / 测试可达性与密钥 |
+| `GET` | `/api/mock/list` | 模拟面试记录列表（`?limit=`） |
+| `GET` | `/api/mock/{id}` | 某次模拟面试详情 |
+| `DELETE` | `/api/mock/{id}` | 删除记录 |
+
+### Agent 与面试子服务
+
+| 方法 | 端点 | 说明 |
+|------|------|------|
+| `GET` | `/api/agent/tools` | Agent 工具清单（function calling schema） |
+| `POST` | `/api/agent/run` | 运行 Agent（`goal` / `max_steps` / `auto_execute`） |
+| `GET` | `/api/assistant/status` | 8001 子服务状态 |
+| `POST` | `/api/assistant/start\|stop` | 启动 / 停止 8001 子服务 |
+| `POST` | `/api/assistant/resume/upload` | 上传简历（转给 8001 解析） |
+
+### 调试（BOSS 改版时用）
+
+| 方法 | 端点 | 说明 |
+|------|------|------|
+| `GET` | `/api/debug/auth` / `page-stats` / `selectors-status` | 登录态、页面元素统计、选择器状态 |
+| `GET` | `/api/debug/legal-rep` / `dump-injection` | 法人信息探测、注入对象路径 |
+| `POST` | `/api/debug/selector-test` | 单选择器验证 |
+| `WS` | `/ws` | 截图 + 事件推送 |
 
 </details>
+
+### 面试服务（8001）
+
+| 方法 | 端点 | 说明 |
+|------|------|------|
+| `GET` | `/api/health` | 服务健康 |
+| `GET` | `/api/assistant/health` | 面试助手健康 + 活跃会话数 |
+| `POST` | `/api/assistant/sessions` | 创建/获取实时辅助会话 |
+| `POST` | `/api/assistant/resume/upload` | 上传简历（解析 + 建索引） |
+| `GET` | `/api/assistant/resume/status` | 简历状态（`?sessionId=`） |
+| `POST` | `/api/assistant/resume/search-mode` | 切换 `keyword` / `vector` |
+| `WS` | `/ws/assistant` | 实时辅助（`transcript` / `direct_question` / `config` / 音频捕获） |
+| `WS` | `/ws/mock` | 模拟面试（`configure` / `start` / `answer` / `next` / `skip` / `report`） |
+
+### WebSocket 事件（主服务 `/ws`）
+
+| 分类 | 事件 |
+|------|------|
+| 连接 | `connected` / `pong` / `error` |
+| 系统 | `system` / `safety_warning` / `session_expired` |
+| 监控 | `monitor_paused` / `monitor_resumed` / `auto_reply_toggled` |
+| 搜索投递 | `search_complete` / `apply_complete` / `batch_complete` / `scan_complete` / `scan_apply_complete` / `job_updated` |
+| 聊天 | `new_messages` / `auto_reply_sent` / `manual_message_sent` / `wechat_exchanged` / `transfer_requested` |
+| 设置 | `settings_updated` |
+| Agent | `agent_started` / `agent_plan` / `agent_step` / `agent_complete` / `agent_error` |
 
 ---
 
 ## 🏗️ 技术架构
 
 ```
-Web 浏览器                  FastAPI                     BOSS 直聘
-┌──────────┐  WebSocket   ┌──────────────┐  Playwright  ┌──────────────┐
-│dashboard │◄────────────►│  boss/app.py   │◄────────────►│  zhipin.com   │
-│  .html   │  HTTP/REST   │               │  Firefox     │               │
-└──────────┘              │  automation   │              └──────────────┘
-                          │  replier ─────────────────►│  AI API       │
-                          │  state ─────► SQLite       └──────────────┘
-                          └──────────────┘
-                  offerhelper CLI ──► HTTP 客户端 ──► FastAPI
+浏览器（Web 控制台 / Electron 外壳）
+  │  HTTP REST + WebSocket /ws
+  ▼
+FastAPI 8010（boss/app.py）
+  ├── automation.py ──Playwright/Firefox──► zhipin.com
+  │                   ──window.__bossApply──► 注入 JS 原生点击/输入
+  ├── firefox.py    ──fetch/XHR────────────► BOSS 搜索与详情接口
+  ├── replier.py    ──对话 API─────────────► 当前模型提供商
+  ├── rag.py        ──get_embeddings()─────► 当前向量化提供商
+  ├── agent/*       ──规划→执行→重规划────► 工具编排 + 对话 API
+  └── state.py      ──sqlite3──────────────► .boss_profile/boss_state.db
+
+面试服务 8001（interview/main.py）
+  ├── routes.py     ──WS /ws/assistant─────► 实时面试辅助（流式）
+  ├── mock_routes.py──WS /ws/mock──────────► 模拟面试
+  ├── parsers.py    ──HTTP─────────────────► 文档解析服务（失败回退本地）
+  └── resume.py     ──embed()──────────────► 向量化提供商 + 块向量缓存
+
+CLI（offerhelper）──httpx──► 8010
 ```
 
 | 层级 | 选型 |
 |------|------|
-| 后端 | Python ≥ 3.10 + FastAPI |
-| 浏览器 | Playwright + Firefox 持久化 Profile |
-| 数据库 | SQLite（WAL 模式，零部署） |
-| 前端 | `dashboard.html` + 手写 CSS/JS 模块 + WebSocket（无构建无 CDN，第三方库随仓库分发） |
-| 桌面 | Electron 外壳（可选，托管 Python 后端进程） |
-| CLI | Click + httpx + JSON 信封 |
-| AI | 任意 OpenAI Chat Completions 兼容 API（42 家目录 + 自定义，DeepSeek / OpenRouter / 智谱 …） |
-| 向量化 | 任意 OpenAI 兼容 `/embeddings` 服务（默认硅基流动 BGE-M3，无本地模型 / 无向量数据库） |
-| 文档解析 | 本地解析 + MinerU / LlamaParse / Unstructured / 自定义 HTTP（云端失败回退本地） |
-| 风控绕开 | `page.evaluate(fetch)` 浏览器内调用，自动带 cookie/referer |
+| 后端 | Python ≥ 3.10 + FastAPI + Uvicorn |
+| 浏览器自动化 | Playwright + Firefox 持久化 Profile + 注入 JS 反检测 |
+| 数据 | SQLite（WAL），一份库两个服务共用 |
+| 前端 | dashboard.html + 手写 CSS/JS + WebSocket，无构建、无 CDN |
+| 桌面 | Electron（可选） |
+| AI | 任意 OpenAI Chat Completions 兼容 API（42 家目录 + 自定义） |
+| 向量化 | 任意 OpenAI 兼容 `/embeddings` + numpy 内存余弦（无向量数据库） |
+| 文档解析 | 本地 + MinerU / LlamaParse / Unstructured / 自定义 HTTP |
 
 ---
 
 ## 🧪 测试
 
-全部用例**离线运行**：不联网、不启浏览器、每个用例一张临时 SQLite，测试里出现真实网络请求就是 bug。
+全部离线：不联网、不启浏览器、每个用例一张临时 SQLite。
 
 ```bash
-pip install -e ".[dev]"        # 装 pytest / ruff
-python -m pytest -q            # 全量
+pip install -e ".[dev]"                 # pytest + ruff
+python -m pytest -q                     # 100+ 用例
+python -m pytest tests/test_rag.py -v   # 单个文件
 python -m ruff check boss interview tests
 ```
 
-覆盖范围：数据层（建表/迁移/去重/未读标记）、HTTP 契约（settings / 三家提供商端点 / 静态资源）、
-模型提供商（旧键迁移、只写密钥、`/models` 解析）、向量化（分批、错误分支、维度不一致跳过）、
-RAG 相似度、转人工判定、文档解析（本地 / MinerU / LlamaParse / Unstructured / 自定义 + 回退）、
-模拟面试 WebSocket 全流程。
+覆盖：数据层与迁移、HTTP 契约、模型提供商（旧键迁移 / 只写密钥 / `/models` 解析）、向量化与 RAG、
+转人工判定、文档解析（本地 / 各云服务 / 回退）、模拟面试 WebSocket 全流程。
 
 ---
 
-## 🔧 诊断与排障
+## 🔧 排障
 
 ```bash
-offerhelper doctor             # 一键诊断（环境/浏览器/DB/网络）
-offerhelper status             # 浏览器运行状态
+offerhelper doctor        # Python / 浏览器 / 登录态 / AI Key / 今日统计
+offerhelper status        # 浏览器是否在跑
+offerhelper server        # 主服务是否在跑（--start / --stop 控制）
 ```
 
-<details>
-<summary>常见问题</summary>
-
-| 问题 | 解决 |
+| 问题 | 处理 |
 |------|------|
-| 端口被占用 | `offerhelper server --port 8015` |
+| 端口被占用 | `python -m boss.app --port 8015`，或 `offerhelper restart --port 8015` |
 | 浏览器启动失败 | `playwright install firefox --force` |
-| 登录过期 | Web 设置页点「重新扫码登录」 |
-| 搜索返回 500 | 浏览器未启动，先去设置页启动 |
-| 搜索触发风控（code 37） | 浏览器内 fetch 已自动带 cookie；如仍触发，浏览器手动完成安全验证 |
-| 卡片不显示法人 | 搜索后批量补抓逻辑已加；详情 API 中无 `legalPerson` 时会尝试公司页抓取 |
-| AI 不回复 | 检查设置页 AI Key 是否保存 / Base URL 是否可访问 |
-| HR 要简历无法自动点击 | `send_resume` 已改用 `innerText` 精确匹配 + 多重兜底 |
-| 投递全部被跳过 | 检查公司去重/HR 不活跃过滤是否过严 |
-| 重复发同一家公司 | 自动去重已开启，仍出现请检查公司名是否被规范化 |
-
-</details>
+| 扫码后仍提示未登录 | 控制台 → 设置 → 系统 → 重新扫码登录；或 `offerhelper login` |
+| AI 不回复 | 设置页检查「模型」是否选中一家、密钥是否已配置；`offerhelper doctor` 看 `ai_key` |
+| 投递被风控 | 停下自动化，回平台手动操作；调低每日上限、拉大回复间隔 |
+| 简历解析为空 | 换解析服务（设置页「文档解析」）；本地解析依赖 `interview/requirements.txt` 里的解析库 |
+| 模拟面试打不开 | 顶部「AI面试」标签页里启动 8001 服务，或 `cd interview && python -m uvicorn main:app --port 8001` |
+| 桌面壳起不来 | 检查 `OFFERHELPER_PYTHON` 是否指向能 `import fastapi, uvicorn, playwright` 的解释器 |
 
 ---
 
 ## ⚙️ 配置
 
-### Web 设置项
+| 项目 | 位置 / 默认值 |
+|------|----------------|
+| 主服务端口 | `--port 8010`（`--host 127.0.0.1`） |
+| 控制台地址 | `http://127.0.0.1:8010` |
+| 面试服务端口 | 8001（主服务管理，或手动 `uvicorn main:app --port 8001`） |
+| 数据库 | `BOSS_DB_PATH`，默认 `.boss_profile/boss_state.db` |
+| CLI 后端地址 | `OFFERHELPER_API`，默认 `http://127.0.0.1:8010` |
+| CLI 定位项目 | `OFFERHELPER_PROJECT`（默认按 `boss/app.py` 定位） |
+| 桌面解释器 | `OFFERHELPER_PYTHON`（默认项目 `.venv` → `python`） |
+| 模型 / 向量化 / 解析 | 设置页，存 `settings` 表（`ai_providers` / `embedding_providers` / `parser_providers`） |
+| 环境变量兜底 | `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` / `MINERU_API_TOKEN`（仅当设置页没配提供商时生效） |
+| `.env` | 项目根目录（启动时自动加载） |
+| 运行时数据 | `.boss_profile/`（数据库 + Firefox Profile）、`interview/data/resumes/`（简历与块向量） |
 
-| 设置 | 说明 |
-|------|------|
-| 招呼语模板 | 投递时自动发送（`{job_title}` 占位） |
-| 招呼语模式 | 固定模板 / 智能（AI 读 JD） |
-| AI 回复风格 | professional / casual / enthusiastic |
-| 每日投递上限 | 1-30，默认 15 |
-| 回复间隔 | 30-120 秒随机延迟 |
-| 会话冷却 | 同一会话回复最小间隔（秒） |
-| 搜索关键词 | 一行一个，批量搜索按序遍历 |
-| 简历摘要 | AI 生成回复素材 + 简历优化依据 |
-| HR 不活跃阈值 | 超过 N 天未活跃自动跳过（默认 7） |
-| 公司去重 | 同一公司只投递一次（默认开启） |
-| AI 配置 | 提供商 / Key / Base URL / 模型（多提供商，可自定义） |
-| 向量化 | 提供商 / 密钥 / 嵌入模型目录（可选，不填跳过向量检索） |
-| 文档解析 | 本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP（可选，云端失败回退本地） |
-
-### 数据库表
-
-启动时自动建表（`ALTER TABLE` 兼容旧库）：
-
-- `applications` — 投递记录（含 `hr_active` / `hr_active_label` / `hr_active_days` / `company_id` / `company_size` / `industry` / `legal_rep` / `is_boss` / `area_district` / `business_district` / `optimize_result` / `optimize_at` / `chat_suggestion_result` / `chat_suggestion_at`）
-- `conversations` — HR 会话（含 `hr_wechat` / `wechat_shared_at` / `interest_level`）
-- `messages` — 聊天消息
-- `companies` — 公司信息缓存（24h 复用）
-- `shortlists` — 候选池
-- `daily_stats` — 每日统计
-- `settings` — KV 配置
+> `boss/config.yaml` 是历史爬虫 `scraper.py` 的配置（智联招聘工具），不在主流程里，不用改它。
 
 ---
 
 ## 🔒 隐私与数据
 
-这个仓库**只包含代码，不含任何用户数据**。运行时产生的东西全部留在你自己的机器上：
+仓库只包含代码，**不含任何用户数据**；运行时数据全部留在本机：
 
 | 数据 | 位置 | 是否进仓库 |
 |------|------|:--:|
-| 投递记录 / HR 会话 / 聊天 / 统计 / 设置 | `.boss_profile/boss_state.db`（可用 `BOSS_DB_PATH` 改位置） | ❌ 已 gitignore |
-| 浏览器登录态（Cookie、扫码后的会话） | `.boss_profile/` 下的 Firefox Profile | ❌ 已 gitignore |
-| 简历原件 / 解析结果 / 块向量缓存（含手机号、邮箱等） | `interview/data/resumes/` | ❌ 已 gitignore |
-| API 密钥（模型 / 向量化 / 文档解析） | 本地 `settings` 表，**只写不读**：接口只回「已配置」+ 掩码提示 | ❌ 从不回传 |
-| 调试截图 / 临时脚本产物 | `_shots/` | ❌ 已 gitignore |
-| `.env` | 项目根目录 | ❌ 已 gitignore |
+| 投递记录 / 聊天 / 统计 / 设置 | `.boss_profile/boss_state.db`（可用 `BOSS_DB_PATH` 改） | ❌ 已 gitignore |
+| 浏览器登录态（Cookie / 扫码会话） | `.boss_profile/` 下的 Firefox Profile | ❌ 已 gitignore |
+| 简历原件 / 解析结果 / 向量缓存 | `interview/data/resumes/` | ❌ 已 gitignore |
+| API 密钥 | 本地 `settings` 表，只写不读，接口只回掩码 | ❌ 从不回传 |
+| 调试截图 | `_shots/` | ❌ 已 gitignore |
+| `.env` / `.venv` / `uv.lock` | 项目根目录 | ❌ 已 gitignore |
 
-使用与贡献时的建议：
+建议：
 
-- 提 issue / 截图前先打码：公司名、HR 姓名、岗位链接、简历内容、密钥掩码之外的部分都不必公开
-- 不要把 `.boss_profile/`、`interview/data/`、浏览器 Profile 打包上传（里面是完整的登录态和聊天记录）
-- 密钥只存在本地，**不要贴进 issue、PR、日志或截图**；怀疑泄露就去平台后台吊销重发
-- 想清空数据：停掉服务后删掉 `.boss_profile/` 与 `interview/data/resumes/` 即可，下次启动会自动重建
+- 提 issue / 截图前打码：公司名、HR 姓名、岗位链接、简历内容、密钥
+- 不要打包上传 `.boss_profile/` 或 `interview/data/`（里面有完整登录态和聊天记录）
+- 怀疑密钥泄露就去平台后台吊销重发
+- 清空数据：停服务后删掉 `.boss_profile/` 与 `interview/data/resumes/`，下次启动自动重建
 
 ---
+
+## 📄 License
+
+[MIT](LICENSE)
 
 ## ⚠️ 免责声明
 
-本项目仅供学习交流和个人求职辅助。使用请遵守 BOSS 直聘用户协议。因不当使用产生的后果由使用者自行承担。
-
----
+本项目仅供学习交流和个人求职辅助。使用请遵守 BOSS 直聘用户协议；因不当使用产生的后果由使用者自行承担。
 
 ## 🙏 致谢
 
-- [can4hou6joeng4/boss-agent-cli](https://github.com/can4hou6joeng4/boss-agent-cli) — 设计灵感来源
-- [Playwright](https://playwright.dev/) · [FastAPI](https://fastapi.tiangolo.com/) · [Click](https://click.palletsprojects.com/)
-- 感谢所有开源贡献者
+- [can4hou6joeng4/boss-agent-cli](https://github.com/can4hou6joeng4/boss-agent-cli) — 设计灵感
+- [Playwright](https://playwright.dev/) · [FastAPI](https://fastapi.tiangolo.com/) · [Click](https://click.palletsprojects.com/) · [tom-select](https://tom-select.js.org/)
+

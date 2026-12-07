@@ -35,7 +35,7 @@ BOSS 直聘（zhipin.com）自动化求职工具，两个进程：
 - **面试辅助**：简历解析（本地 / MinerU / LlamaParse / Unstructured / 自定义 HTTP，云端失败回退本地）→ 关键词/向量双模式检索 → 流式口语化回答
 - **模拟面试**：LLM 出题 + 逐轮评分 + 标准答案 + 综合报告（WebSocket 实时推送）
 - **Web 控制台**：`boss/static/` 下的浅色 SPA（HTML + Vanilla JS，无构建步骤、无 CDN）
-- **CLI**：18 条命令，stdout JSON 信封，专为 AI Agent 集成设计
+- **CLI**：20 条命令，stdout JSON 信封，专为 AI Agent 集成设计
 
 ## 技术栈
 
@@ -76,7 +76,7 @@ boss/                          # 主服务包（FastAPI + 浏览器自动化）
 │   ├── prompts.py             # 规划 / 重规划 / 总结 提示模板（JSON 计划格式）
 │   ├── tools.py               # 14 个原子工具 + ToolRegistry + ToolContext
 │   ├── skills.py              # 3 个复合技能（smart_scan / prepare_application / smart_apply）
-│   └── loop.py                # AgentLoop：规划→执行→重规划→总结（最多 10 步）
+│   └── loop.py                # AgentLoop：规划→执行→重规划→总结（默认 12 步上限）
 └── static/
     ├── dashboard.html         # SPA 骨架（结构 + 内联样式片段）；CSS/JS 一律写 ?v=__V__，
     │                          #   `GET /` 时按 static/ 最新 mtime 填版本，改完不用手改版本号
@@ -109,7 +109,7 @@ interview/                     # 面试服务（独立进程，默认 8001）
 ├── data/resumes/              # 简历 JSON + `<session>/_embeddings/` 块向量缓存（个人数据，别提交）
 └── requirements.txt
 
-offerhelper_cli/               # CLI 子包（18 条命令）
+offerhelper_cli/               # CLI 子包（20 条命令）
 ├── cli.py                     # Click 命令定义
 ├── client.py                  # httpx 客户端（调用主服务）
 ├── output.py                  # JSON 信封（ok / fail / emit）

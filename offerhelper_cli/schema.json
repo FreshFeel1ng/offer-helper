@@ -1,30 +1,40 @@
 {
   "name": "offerhelper",
   "version": "0.1.0",
-  "description": "BOSS直聘求职自动化工具 - 搜索/投递/AI聊天/微信交换",
+  "description": "BOSS直聘求职自动化工具 - 搜索/投递/AI 分析/自动聊天/面试辅助",
   "server": "http://127.0.0.1:8010",
   "commands": [
     {
+      "name": "version",
+      "description": "输出 CLI / 工程版本号。",
+      "cli": "offerhelper version"
+    },
+    {
+      "name": "schema",
+      "description": "输出本文件（Agent 工具描述 JSON）。",
+      "cli": "offerhelper schema"
+    },
+    {
       "name": "search",
-      "description": "搜索BOSS直聘岗位。返回岗位列表含薪资/公司/城市/经验要求等。",
-      "cli": "offerhelper search <keyword> --city <城市> [--welfare <福利>] [--count <数量>]（city为空则用设置中的默认城市）",
+      "description": "搜索 BOSS 直聘岗位并把结果写入本地库。返回岗位列表（含薪资/公司/城市/经验/学历/HR 等）。",
+      "cli": "offerhelper search <keyword> [--city <城市>] [--welfare <福利>] [--count <数量>]",
       "endpoint": "POST /api/jobs/search",
       "params": {
-        "keyword": { "type": "string", "required": true, "description": "搜索关键词如 AI Agent / Golang 等" },
-        "city": { "type": "string", "required": false, "description": "城市名如 北京/广州/全国，不传则用 default_city 设置" },
-        "welfare": { "type": "string", "required": false, "description": "福利筛选 逗号分隔 如 双休,五险一金" },
-        "limit": { "type": "integer", "required": false, "default": 60, "description": "返回数量上限" }
+        "keyword": { "type": "string", "required": true, "description": "搜索关键词，如 AI Agent / Golang" },
+        "city": { "type": "string", "required": false, "description": "城市名如 北京/广州/全国；不传则用设置里的默认城市" },
+        "welfare": { "type": "string", "required": false, "description": "福利筛选，逗号分隔，如 双休,五险一金" },
+        "count": { "type": "integer", "required": false, "default": 60, "description": "返回条数上限" }
       }
     },
     {
       "name": "status",
-      "description": "查看浏览器状态和今日统计。",
+      "description": "查看浏览器与监控状态、今日统计。",
       "cli": "offerhelper status",
       "endpoint": "GET /api/status"
     },
     {
       "name": "stats",
-      "description": "投递转化漏斗统计：搜索→待投递→已投递→HR回复→面试。",
+      "description": "投递转化漏斗：待投递 → 已投递 → HR 回复 → 面试。",
       "cli": "offerhelper stats",
       "endpoint": "GET /api/stats"
     },
@@ -44,45 +54,58 @@
       "cli": "offerhelper apply <job_url>",
       "endpoint": "POST /api/jobs/apply",
       "params": {
-        "job_url": { "type": "string", "required": true, "description": "岗位URL" }
+        "job_url": { "type": "string", "required": true, "description": "岗位 URL" }
       }
     },
     {
       "name": "apply-batch",
-      "description": "批量投递待投递岗位。",
+      "description": "批量投递数据库里的岗位（先按状态查列表，再批量提交）。",
       "cli": "offerhelper apply-batch [--status pending]",
       "endpoint": "POST /api/jobs/apply-batch"
     },
     {
       "name": "scan",
-      "description": "扫描当前BOSS搜索结果页，提取所有可见岗位保存到数据库。用于手动调筛后捕获过滤结果。",
+      "description": "扫描当前浏览器页面上的岗位并写入数据库（不投递）。需要浏览器已打开 BOSS 搜索结果页。",
       "cli": "offerhelper scan",
       "endpoint": "POST /api/jobs/scan"
     },
     {
       "name": "scan-apply",
-      "description": "扫描当前页面全部岗位 → 一键批量投递。相当于 scan + apply-batch 合一步完成。",
+      "description": "扫描当前页面全部岗位并一键批量投递，相当于 scan + apply-batch。需要浏览器已打开搜索结果页。",
       "cli": "offerhelper scan-apply",
       "endpoint": "POST /api/jobs/scan-and-apply"
     },
     {
+      "name": "smart-send",
+      "description": "智能投递：搜索 → 按公司分组 → 每家挑职务最高的 HR → 批量投递。默认等用户 y/N 确认，--yes 跳过。",
+      "cli": "offerhelper smart-send --keyword <关键词> [--city <城市>] [--districts <code,code>] [--company-size <code,code>] [--yes]",
+      "endpoint": "GET /api/companies/preview + POST /api/companies/smart-send",
+      "params": {
+        "keyword": { "type": "string", "required": true },
+        "city": { "type": "string", "required": false },
+        "districts": { "type": "string", "required": false, "description": "区 code，逗号分隔，如 440118,440113" },
+        "company_size": { "type": "string", "required": false, "description": "公司规模 code，逗号分隔，如 302,303" },
+        "yes": { "type": "boolean", "required": false, "default": false, "description": "跳过确认直接投递" }
+      }
+    },
+    {
       "name": "conversations",
-      "description": "列出所有HR会话。",
+      "description": "列出所有 HR 会话。",
       "cli": "offerhelper conversations",
       "endpoint": "GET /api/conversations"
     },
     {
       "name": "chat",
-      "description": "查看与某HR的聊天记录。",
+      "description": "查看与某个 HR 的聊天记录。",
       "cli": "offerhelper chat <conv_id>",
       "endpoint": "GET /api/conversations/{conv_id}/messages",
       "params": {
-        "conv_id": { "type": "integer", "required": true, "description": "会话ID" }
+        "conv_id": { "type": "integer", "required": true, "description": "会话 ID（来自 conversations）" }
       }
     },
     {
       "name": "send",
-      "description": "向HR手动发送消息。",
+      "description": "向 HR 手动发送消息。",
       "cli": "offerhelper send <conv_id> --msg <消息内容>",
       "endpoint": "POST /api/conversations/{conv_id}/send",
       "params": {
@@ -91,47 +114,51 @@
       }
     },
     {
-      "name": "doctor",
-      "description": "诊断环境：Python版本、浏览器状态、登录态、AI配置等。",
-      "cli": "offerhelper doctor",
-      "endpoint": "GET /api/doctor"
+      "name": "analyze",
+      "description": "AI 分析单个岗位的匹配度。",
+      "cli": "offerhelper analyze <job_url> [--title <岗位名>] [--company <公司>] [--desc <JD 文本>]",
+      "endpoint": "POST /api/jobs/analyze",
+      "params": {
+        "job_url": { "type": "string", "required": true },
+        "title": { "type": "string", "required": false },
+        "company": { "type": "string", "required": false },
+        "desc": { "type": "string", "required": false, "description": "JD 原文；留空则从岗位页读取" }
+      }
+    },
+    {
+      "name": "shortlist",
+      "description": "候选池管理。",
+      "cli": "offerhelper shortlist list | add --job-url <url> [--title T] [--company C] | remove --id <id>",
+      "endpoint": "GET/POST /api/shortlists, DELETE /api/shortlists/{id}",
+      "params": {
+        "action": { "type": "string", "required": true, "enum": ["list", "add", "remove"] },
+        "job_url": { "type": "string", "required": false, "description": "add 时必填" },
+        "title": { "type": "string", "required": false },
+        "company": { "type": "string", "required": false },
+        "id": { "type": "integer", "required": false, "description": "remove 时必填" }
+      }
     },
     {
       "name": "login",
-      "description": "重新扫码登录BOSS直聘。",
+      "description": "触发浏览器重新扫码登录 BOSS 直聘。",
       "cli": "offerhelper login",
       "endpoint": "POST /api/system/relogin"
     },
     {
+      "name": "doctor",
+      "description": "环境诊断：Python 版本、浏览器状态、登录态、AI Key、今日统计。",
+      "cli": "offerhelper doctor",
+      "endpoint": "GET /api/doctor"
+    },
+    {
       "name": "server",
-      "description": "管理后台服务（启动/停止/状态）。",
+      "description": "后台启停主服务（python -m boss.app）；不带参数时查询运行状态。",
       "cli": "offerhelper server [--start|--stop] [--port 8010]"
     },
     {
-      "name": "company-preview",
-      "description": "拉取公司画像：在招岗位数 + 全部岗位 + 全部 HR（带职务）+ 挑出的职务最高 HR。两种模式：keyword（跨公司聚合选最热）或 company/company_id（单公司）。",
-      "cli": "offerhelper smart-send --keyword <关键词> [--city <城市>]  或  offerhelper smart-send --company <公司名> [--company-id <id>]",
-      "endpoint": "GET /api/companies/preview",
-      "params": {
-        "keyword": { "type": "string", "required": false, "description": "搜索关键词；和 company 二选一" },
-        "city": { "type": "string", "required": false },
-        "company": { "type": "string", "required": false, "description": "单公司模式直接指定公司名" },
-        "company_id": { "type": "string", "required": false, "description": "BOSS 32位 hex 的 companyId" }
-      }
-    },
-    {
-      "name": "smart-send",
-      "description": "智能投递：先预览公司画像挑出职务最高的 HR，再发招呼语 + 投递到该 HR 的岗位。默认会等用户 y/N 确认，加 --yes 跳过。",
-      "cli": "offerhelper smart-send --keyword <关键词> [--city <城市>] [--greeting <招呼语>] [--yes]",
-      "endpoint": "POST /api/companies/smart-send",
-      "params": {
-        "keyword": { "type": "string", "required": false },
-        "city": { "type": "string", "required": false },
-        "company": { "type": "string", "required": false },
-        "company_id": { "type": "string", "required": false },
-        "greeting": { "type": "string", "required": false, "description": "留空自动生成，会把 top_hr 称呼带进招呼语" },
-        "yes": { "type": "boolean", "required": false, "default": false, "description": "跳过 y/N 确认直接投递" }
-      }
+      "name": "restart",
+      "description": "杀掉旧的主服务进程并重新启动（只匹配 boss 服务进程，不动其他 python）。",
+      "cli": "offerhelper restart [--port 8010]"
     }
   ],
   "output_format": {
@@ -139,11 +166,9 @@
     "fields": {
       "ok": "boolean - 操作是否成功",
       "command": "string - 执行的命令名",
-      "data": "object|array|null - 返回数据",
-      "error": "string|null - 错误信息",
-      "pagination": "object - 分页信息 (搜索等)",
-      "hints": "object - 后续操作提示"
+      "data": "object|array|null - 后端接口返回的 JSON 原文（例如 search 为 {jobs_found, saved, jobs}）",
+      "error": "string|null - 失败原因"
     }
   },
-  "agent_instructions": "当用户要求搜索职位、投递岗位、查看聊天等BOSS直聘操作时：1. 先运行 offerhelper status 检查状态 2. 如需登录运行 offerhelper login 3. 根据意图调用对应命令 4. 解析返回JSON中的 ok 字段判断成败。推荐工作流：search → 用户手动在BOSS调筛 → scan → scan-apply（或 apply-batch）。如果用户说『按公司聚合选最热公司 + 挑最高职级 HR 再投递』，用 smart-send：先传 keyword/city 走跨公司模式，或传 company/company-id 走单公司模式。"
+  "agent_instructions": "当用户要求搜索职位、投递岗位、查看聊天等 BOSS 直聘操作时：1. 先运行 offerhelper doctor 检查环境 2. 若 browser_running=false，提示用户在 http://127.0.0.1:8010 启动浏览器并扫码登录 3. 根据意图调用命令，解析 stdout 的 ok 字段。工作流：search 之后可以用 scan / scan-apply 处理当前浏览器页面（这两个命令没有翻页参数，必须先有打开的搜索结果页）；批量投递数据库里已入库的岗位用 apply-batch。若用户要『按公司聚合、挑最高职级 HR 再投递』，用 smart-send（仅 keyword/city 模式，默认会等用户确认，--yes 跳过）。禁止用 while 循环反复投递；每日上限默认 15 条。"
 }

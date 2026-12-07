@@ -1,8 +1,11 @@
 """BOSS 直聘地区/城市/区数据本地代理。
 
-数据来源：BOSS 公开 API（参考 https://www.zhipin.com/wapi/zpCommon/data/city.json）。
+数据来源：BOSS 公开 API（https://www.zhipin.com/wapi/zpCommon/data/city.json）。
 结果在内存中按需缓存，进程重启不持久化；如需持久化可在 SQLite 加 geo_cache 表。
 调用失败时返回空 dict / 空 list，调用方需做兜底。
+
+城市表同时给出「热门 / 省会·直辖市 / 其余按省份分组」三份切分，见 get_city_index()：
+前端下拉默认只列热门 + 省会，输入关键词时才搜全量城市。
 """
 
 from __future__ import annotations
@@ -16,8 +19,9 @@ CITY_URL = "https://www.zhipin.com/wapi/zpCommon/data/city.json"
 DISTRICT_URL = "https://www.zhipin.com/wapi/zpgeek/businessDistrict.json"
 
 _cache: Dict[str, Any] = {
-    "cities_ts": 0.0,  # 上次拉城市列表时间
-    "cities": [],  # List[{name, code}]
+    "index_ts": 0.0,  # 上次拉城市列表时间
+    "index": None,  # {cities, hot, capitals, groups}（见 get_city_index）
+    "cities": [],  # List[{name, code}]，索引里的全量城市
     "city_by_name": {},  # name -> code
     "city_by_code": {},  # code -> name
     "districts_ts": {},  # city_code -> 上次拉取时间
@@ -93,6 +97,48 @@ _CITY_MAP_FALLBACK: Dict[str, str] = {
     "全国": "100010000",
 }
 
+# BOSS 接口不可用时（断网/被风控）的下拉分组兜底：静态表只有 52 个常用城市，
+# 接口通的时候热门与省会都由 BOSS 的 hotCityList / capital 标记给出，这里只是备用。
+_FALLBACK_HOT = (
+    "北京",
+    "上海",
+    "广州",
+    "深圳",
+    "杭州",
+    "成都",
+    "武汉",
+    "南京",
+    "重庆",
+    "西安",
+    "长沙",
+    "天津",
+    "苏州",
+    "郑州",
+    "东莞",
+)
+_FALLBACK_CAPITALS = (
+    "石家庄",
+    "太原",
+    "呼和浩特",
+    "沈阳",
+    "长春",
+    "哈尔滨",
+    "合肥",
+    "福州",
+    "南昌",
+    "济南",
+    "南宁",
+    "海口",
+    "贵阳",
+    "昆明",
+    "拉萨",
+    "兰州",
+    "西宁",
+    "银川",
+    "乌鲁木齐",
+)
+NATIONWIDE_NAME = "全国"
+
 
 def _http_json(
     url: str,
@@ -116,63 +162,127 @@ def _http_json(
         return None
 
 
-def _parse_cities(data: dict) -> Tuple[List[dict], Dict[str, str], Dict[str, str]]:
-    cities: List[dict] = []
-    by_name: Dict[str, str] = {}
-    by_code: Dict[str, str] = {}
-    seen_codes: set = set()
+def _parse_cities(data: dict) -> Dict[str, Any]:
+    """解析 BOSS 城市接口，返回下拉框直接可用的分档结构。
 
-    def add_city(node: Any) -> None:
-        if not isinstance(node, dict):
-            return
-        code = str(node.get("code") or "")
-        name = node.get("name")
-        if not (code and name) or code in seen_codes:
-            return
-        seen_codes.add(code)
-        cities.append({"name": name, "code": code})
-        by_name.setdefault(name, code)
-        by_code.setdefault(code, name)
+    BOSS 的城市节点自带 capital 标记（省会/直辖市），热门城市单独放在 hotCityList。
+    为了让「默认只显示热门 + 省会」这件事不依赖前端猜，这里先分好三档，
+    并且每个城市只出现一次：
 
+      cities    全量城市（BossScraper.search 的城市码来源）
+      hot       热门城市（hotCityList，去掉「全国」）
+      capitals  省会/直辖市（capital=1，去掉已进热门的）
+      groups    其余城市，按省份分组
+    """
     root = data.get("zpData") or data.get("data") or {}
-    for top in root.get("hotCityList") or []:
-        add_city(top)
+    cities: List[dict] = []
+    hot: List[dict] = []
+    capitals: List[dict] = []
+    raw_groups: List[Tuple[str, List[dict]]] = []
+    seen: set = set()
+
+    def add(node: Any) -> Optional[dict]:
+        if not isinstance(node, dict):
+            return None
+        code = str(node.get("code") or "")
+        name = node.get("name") or ""
+        if not (code and name) or name == NATIONWIDE_NAME or code in seen:
+            return None
+        seen.add(code)
+        item = {"name": name, "code": code, "capital": bool(node.get("capital"))}
+        cities.append(item)
+        return item
+
+    for node in root.get("hotCityList") or []:
+        item = add(node)
+        if item:
+            hot.append(item)
+
     for province in root.get("cityList") or []:
         if not isinstance(province, dict):
             continue
+        pname = str(province.get("name") or "")
         sub = province.get("subLevelModelList")
-        if isinstance(sub, list) and sub:
-            for city in sub:
-                add_city(city)
-        else:
-            add_city(province)
-    return cities, by_name, by_code
+        nodes = sub if isinstance(sub, list) and sub else [province]
+        group: List[dict] = []
+        for node in nodes:
+            item = add(node)
+            if item is None:
+                continue
+            if item["capital"]:
+                capitals.append(item)
+            group.append(item)
+        raw_groups.append((pname, group))
+
+    def plain(item: dict) -> dict:
+        return {"name": item["name"], "code": item["code"]}
+
+    hot_codes = {c["code"] for c in hot}
+    capital_codes = {c["code"] for c in capitals} - hot_codes
+
+    groups: List[dict] = []
+    for pname, items in raw_groups:
+        rest = [plain(c) for c in items if c["code"] not in hot_codes and c["code"] not in capital_codes]
+        if rest:
+            groups.append({"name": pname, "cities": rest})
+
+    return {
+        "cities": [plain(c) for c in cities],
+        "hot": [plain(c) for c in hot],
+        "capitals": [plain(c) for c in cities if c["code"] in capital_codes],
+        "groups": groups,
+    }
+
+
+def _fallback_index() -> Dict[str, Any]:
+    """接口不可用时的城市分档，全部来自静态表。"""
+
+    def plain(name: str) -> dict:
+        return {"name": name, "code": _CITY_MAP_FALLBACK[name]}
+
+    hot = [n for n in _FALLBACK_HOT if n in _CITY_MAP_FALLBACK]
+    capitals = [n for n in _FALLBACK_CAPITALS if n in _CITY_MAP_FALLBACK and n not in hot]
+    taken = set(hot) | set(capitals)
+    rest = [n for n in _CITY_MAP_FALLBACK if n != NATIONWIDE_NAME and n not in taken]
+    return {
+        "cities": [plain(n) for n in _CITY_MAP_FALLBACK if n != NATIONWIDE_NAME],
+        "hot": [plain(n) for n in hot],
+        "capitals": [plain(n) for n in capitals],
+        "groups": [{"name": "常用城市", "cities": [plain(n) for n in rest]}] if rest else [],
+    }
+
+
+def get_city_index(force: bool = False, cookie_str: str = "") -> Dict[str, Any]:
+    """城市分档（全量 / 热门 / 省会 / 其余按省份），6 小时缓存。"""
+    now = time.time()
+    if not force and _cache["index"] and (now - _cache["index_ts"]) < _cache["ttl_sec"]:
+        return _cache["index"]
+
+    index: Optional[Dict[str, Any]] = None
+    raw = _http_json(CITY_URL, cookie_str=cookie_str)
+    if raw and raw.get("code") == 0:
+        try:
+            parsed = _parse_cities(raw)
+            if parsed["cities"]:
+                index = parsed
+        except Exception:
+            index = None
+
+    if index is None:
+        if _cache["index"]:
+            return _cache["index"]
+        index = _fallback_index()
+
+    _cache["index"] = index
+    _cache["index_ts"] = now
+    _cache["cities"] = index["cities"]
+    _cache["city_by_name"] = {c["name"]: c["code"] for c in index["cities"]}
+    _cache["city_by_code"] = {c["code"]: c["name"] for c in index["cities"]}
+    return index
 
 
 def get_cities(force: bool = False, cookie_str: str = "") -> List[dict]:
-    now = time.time()
-    if not force and _cache["cities"] and (now - _cache["cities_ts"]) < _cache["ttl_sec"]:
-        return _cache["cities"]
-
-    raw = _http_json(CITY_URL, cookie_str=cookie_str)
-    cities: List[dict] = []
-    by_name: Dict[str, str] = {}
-    by_code: Dict[str, str] = {}
-    if raw and raw.get("code") == 0:
-        cities, by_name, by_code = _parse_cities(raw)
-
-    if not cities:
-        if _cache["cities"]:
-            return _cache["cities"]
-        cities = [{"name": n, "code": c} for n, c in _CITY_MAP_FALLBACK.items()]
-        by_name = dict(_CITY_MAP_FALLBACK)
-        by_code = {c: n for n, c in _CITY_MAP_FALLBACK.items()}
-
-    _cache["cities"] = cities
-    _cache["city_by_name"] = by_name
-    _cache["city_by_code"] = by_code
-    _cache["cities_ts"] = now
-    return cities
+    return get_city_index(force=force, cookie_str=cookie_str)["cities"]
 
 
 def resolve_city_code(name_or_code: str, cookie_str: str = "") -> Optional[str]:

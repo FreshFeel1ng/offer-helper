@@ -24,8 +24,11 @@ def _get(path: str, timeout=30):
     return resp
 
 
-def search(keyword: str, city: str = "", limit: int = 60):
-    return _post("/api/jobs/search", {"keyword": keyword, "city": city or "", "limit": limit})
+def search(keyword: str, city: str = "", limit: int = 60, **filters):
+    """搜索岗位。filters 可带后端支持的任意筛选项（welfare/salary/experience/degree/job_type/stage）。"""
+    body = {"keyword": keyword, "city": city or "", "limit": limit}
+    body.update({k: v for k, v in filters.items() if v})
+    return _post("/api/jobs/search", body)
 
 
 def status():

@@ -1,0 +1,13 @@
+{
+  "name": "offer-helper-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "offer-helper 桌面外壳：Electron 窗口 + Python 后端进程托管",
+  "main": "main.js",
+  "scripts": {
+    "start": "node launch.js"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0"
+  }
+}

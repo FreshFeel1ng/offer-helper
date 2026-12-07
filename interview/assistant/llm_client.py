@@ -33,13 +33,6 @@ def _chat_url() -> str:
     return f"{base}/chat/completions"
 
 
-def _embeddings_url() -> str:
-    base = (config.siliconflow_base_url or "https://api.siliconflow.cn/v1").rstrip("/")
-    if base.endswith("/embeddings"):
-        return base
-    return f"{base}/embeddings"
-
-
 def _headers(api_key: str) -> dict:
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
@@ -174,26 +167,56 @@ async def achat_json(
     return parse_json_response(await achat(messages, temperature=temperature, max_tokens=max_tokens))
 
 
-def _ensure_siliconflow_key():
-    if not (config.siliconflow_api_key or "").strip():
-        raise RuntimeError("硅基流动 API Key 未配置（siliconflow_api_key），无法做向量检索")
+def embedding_config() -> dict:
+    """当前生效的向量化配置（设置页「向量化」选中的服务；没配时回退环境变量）。"""
+    try:
+        from boss.service_providers import resolve_embedding
+
+        resolved = resolve_embedding()
+    except Exception:
+        resolved = {}
+    if not resolved:
+        return {"provider": "", "base_url": "", "api_key": "", "model": ""}
+    return {
+        "provider": resolved.get("provider") or "",
+        "base_url": (resolved.get("base_url") or "https://api.siliconflow.cn/v1").rstrip("/"),
+        "api_key": resolved.get("api_key") or "",
+        "model": resolved.get("model") or "BAAI/bge-m3",
+    }
+
+
+def embedding_model_name() -> str:
+    """当前向量模型名（简历块向量缓存用它判断能不能复用）。"""
+    return embedding_config().get("model") or "BAAI/bge-m3"
+
+
+def _embeddings_url(base_url: str) -> str:
+    base = (base_url or "").rstrip("/")
+    return base if base.endswith("/embeddings") else f"{base}/embeddings"
 
 
 def embed(texts: Sequence[str], batch_size: int = 16) -> List[List[float]]:
-    """文本向量化（硅基流动 BGE-M3，OpenAI 兼容 /embeddings）。"""
-    _ensure_siliconflow_key()
+    """文本向量化（设置页「向量化」里选中的服务，OpenAI 兼容 /embeddings）。"""
+    cfg = embedding_config()
+    # 配了提供商但没填密钥也算配好（自建 / 内网服务可能不需要鉴权）
+    if not cfg["api_key"] and not cfg["provider"]:
+        raise RuntimeError(
+            "未配置向量化提供商（设置页「向量化」里选一家并填 API 密钥，或设置环境变量 SILICONFLOW_API_KEY）"
+        )
     texts = [t or "" for t in texts]
     if not texts:
         return []
+
+    headers = {"Content-Type": "application/json"}
+    if cfg["api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['api_key']}"
 
     vectors: List[List[float]] = []
     with httpx.Client(timeout=_TIMEOUT) as client:
         for start in range(0, len(texts), batch_size):
             batch = texts[start : start + batch_size]
-            payload = {"model": config.embedding_model, "input": batch}
-            resp = client.post(
-                _embeddings_url(), json=payload, headers=_headers(config.siliconflow_api_key)
-            )
+            payload = {"model": cfg["model"], "input": batch}
+            resp = client.post(_embeddings_url(cfg["base_url"]), json=payload, headers=headers)
             resp.raise_for_status()
             data = resp.json()
             items = sorted(data.get("data", []), key=lambda d: d.get("index", 0))

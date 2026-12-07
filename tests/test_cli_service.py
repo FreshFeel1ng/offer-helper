@@ -14,8 +14,8 @@ def test_matches_new_module_launch():
 
 
 def test_matches_package_path_both_separators():
-    assert cli._is_boss_cmdline(["python", "D:/xjh/offer-helper/boss/app.py"])
-    assert cli._is_boss_cmdline(["python", "D:\\xjh\\offer-helper\\boss\\app.py"])
+    assert cli._is_boss_cmdline(["python", "D:/work/offer-helper/boss/app.py"])
+    assert cli._is_boss_cmdline(["python", "D:\\work\\offer-helper\\boss\\app.py"])
 
 
 def test_matches_legacy_flat_path():

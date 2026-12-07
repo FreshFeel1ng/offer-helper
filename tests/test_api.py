@@ -44,8 +44,10 @@ def test_settings_put_then_get(client):
 
     settings = client.get("/api/settings").json()["settings"]
     assert settings["default_city"] == "广州"
-    assert settings["siliconflow_api_key"] == "sk-siliconflow-test"
     assert settings["embedding_model"] == "BAAI/bge-m3"
+    # 密钥只写不读：前端只拿得到「配没配」，拿不到明文
+    assert "siliconflow_api_key" not in settings
+    assert settings["siliconflow_api_key_configured"] == "true"
     # 前端靠这个字段判断是否已配置 Key
     assert settings["ai_key_configured"] == "false"
 
@@ -82,5 +84,52 @@ def test_dashboard_page_and_assets(client):
     assert page.status_code == 200
     assert "dashboard" in page.text.lower() or "BOSS" in page.text
 
-    for asset in ("/static/css/style.css", "/static/js/app.js"):
+    for asset in ("/static/css/style.css", "/static/js/app.js", "/static/js/services.js"):
         assert client.get(asset).status_code == 200
+
+
+def test_embedding_and_parser_provider_endpoints(client):
+    """设置页「向量化」「文档解析」：两家各存各的提供商表。"""
+    providers = client.get("/api/ai/embedding/providers").json()
+    assert providers["providers"] == []
+    assert providers["active"] == {"provider": "", "model": ""}
+    assert {"siliconflow", "openai"} <= {entry["id"] for entry in providers["catalog"]}
+
+    saved = client.put(
+        "/api/ai/embedding/providers/relay",
+        json={
+            "name": "中转",
+            "base_url": "https://relay.example/v1",
+            "api_key": "sk-relay-1234567890",
+            "models": [{"id": "BAAI/bge-m3"}],
+        },
+    ).json()
+    row = saved["providers"][0]
+    assert row["key_configured"] == "true"
+    assert row["active"] is True
+    # 密钥只写不读：HTTP 响应里不许出现明文，设置接口也不许漏出整张提供商表
+    assert "sk-relay-1234567890" not in str(saved)
+    assert "embedding_providers" not in client.get("/api/settings").json()["settings"]
+
+    active = client.post("/api/ai/embedding/active", json={"provider": "relay", "model": "BAAI/bge-m3"}).json()
+    assert active["active"] == {"provider": "relay", "model": "BAAI/bge-m3"}
+
+    parser = client.put("/api/ai/parser/providers/local", json={"builtin": True}).json()
+    assert parser["providers"][0]["id"] == "local"
+    assert parser["providers"][0]["active"] is True
+    assert {"mineru", "llamaparse", "unstructured"} <= {entry["id"] for entry in parser["catalog"]}
+
+    assert client.delete("/api/ai/embedding/providers/relay").json()["providers"] == []
+    # 自定义解析服务必须填地址，本地解析才允许留空
+    assert client.put("/api/ai/parser/providers/mine", json={"base_url": ""}).status_code == 400
+
+
+def test_legacy_siliconflow_key_migrates_through_api(client):
+    client.put("/api/settings", json={"siliconflow_api_key": "sk-legacy-api-123456"})
+
+    providers = client.get("/api/ai/embedding/providers").json()
+    assert [p["id"] for p in providers["providers"]] == ["siliconflow"]
+
+    # 迁进提供商之后旧键清空，设置页不再显示「已配置」
+    settings = client.get("/api/settings").json()["settings"]
+    assert settings["siliconflow_api_key_configured"] == "false"

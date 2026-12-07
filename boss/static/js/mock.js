@@ -179,7 +179,7 @@ function handleMockMessage(msg) {
       '<div class="mock-a"><strong>你的回答:</strong> ' + escapeHtml(answerInput.value) + '</div>' +
       '<div class="mock-score">评分: <span class="score-badge">' + (payload.score || 0) + '/10</span></div>' +
       '<div class="mock-comment">' + escapeHtml(payload.comment || '') + '</div>' +
-      '<div class="mock-standard-pending">⏳ 正在生成标准答案...</div>';
+      '<div class="mock-standard-pending"><span class="ic-slot" data-icon="hourglass"></span>正在生成标准答案...</div>';
     qaArea.appendChild(qaItem);
 
   } else if (type === 'standard_answer') {
@@ -190,11 +190,11 @@ function handleMockMessage(msg) {
       var pending = existing.querySelector('.mock-standard-pending');
       if (pending) {
         var html = '<div class="mock-standard">' +
-          '<div class="mock-std-label">📖 标准答案</div>' +
+          '<div class="mock-std-label"><span class="ic-slot" data-icon="book-open"></span>标准答案</div>' +
           '<div class="mock-std-keys">' + escapeHtml(payload.key_points || '') + '</div>' +
           '<div class="mock-std-detail">' + escapeHtml(payload.detailed_answer || '') + '</div>';
         if (payload.bonus_tips) {
-          html += '<div class="mock-std-bonus">💡 加分项: ' + escapeHtml(payload.bonus_tips) + '</div>';
+          html += '<div class="mock-std-bonus"><span class="ic-slot" data-icon="lightbulb"></span>加分项: ' + escapeHtml(payload.bonus_tips) + '</div>';
         }
         html += '</div>';
         pending.outerHTML = html;
@@ -285,23 +285,23 @@ function mockSkip() {
 
 function mockGetReport() {
   if (!mockWs || mockWs.readyState !== WebSocket.OPEN) {
-    showMockStatus('⚠️ 连接已断开，请退出后重新开始');
+    showMockStatus('连接已断开，请退出后重新开始', 'triangle-alert');
     var reportBtn = document.getElementById('mockReportBtn');
-    if (reportBtn) { reportBtn.disabled = false; reportBtn.textContent = '📊 查看评估'; }
+    if (reportBtn) { reportBtn.disabled = false; reportBtn.innerHTML = '<span data-icon="chart-column"></span>查看评估'; }
     return;
   }
   if (mockState === 'finished' || mockState === 'evaluating' || mockState === 'submitting') return;
   mockState = 'evaluating';
   mockWs.send(JSON.stringify({ type: 'report' }));
   var reportBtn = document.getElementById('mockReportBtn');
-  if (reportBtn) { reportBtn.disabled = true; reportBtn.textContent = '⏳ 生成中...'; }
+  if (reportBtn) { reportBtn.disabled = true; reportBtn.innerHTML = '<span data-icon="hourglass"></span>生成中...'; }
   var endBtn = document.getElementById('mockEndBtn');
   if (endBtn) endBtn.disabled = true;
 }
 
 function renderMockReport(report) {
   var html = '<div class="mock-report">';
-  html += '<h3>📊 面试评估报告</h3>';
+  html += '<h3><span data-icon="chart-column"></span>面试评估报告</h3>';
   html += '<div class="report-score">综合评分: <span class="big-score">' + (report.overall_score || 0) + '</span> / 100</div>';
 
   html += '<div class="report-grid">';
@@ -313,24 +313,24 @@ function renderMockReport(report) {
   html += '<p class="report-summary">' + escapeHtml(report.summary || '') + '</p>';
 
   if (report.strengths && report.strengths.length) {
-    html += '<h4>✅ 强项</h4><ul>';
+    html += '<h4><span class="ic-slot" data-icon="circle-check"></span>强项</h4><ul>';
     report.strengths.forEach(function(s){ html += '<li>' + escapeHtml(s) + '</li>'; });
     html += '</ul>';
   }
 
   if (report.weaknesses && report.weaknesses.length) {
-    html += '<h4>⚠️ 待改进</h4><ul>';
+    html += '<h4><span class="ic-slot" data-icon="triangle-alert"></span>待改进</h4><ul>';
     report.weaknesses.forEach(function(w){ html += '<li>' + escapeHtml(w) + '</li>'; });
     html += '</ul>';
   }
 
   if (report.suggestion) {
-    html += '<h4>💡 提升建议</h4><p>' + escapeHtml(report.suggestion) + '</p>';
+    html += '<h4><span class="ic-slot" data-icon="lightbulb"></span>提升建议</h4><p>' + escapeHtml(report.suggestion) + '</p>';
   }
 
   html += '<div style="display:flex;gap:8px;margin-top:16px;">';
   html += '<button class="btn" onclick="resetMock()">← 退出</button>';
-  html += '<button class="btn btn-primary" onclick="resetMock()">🔄 重新开始</button>';
+  html += '<button class="btn btn-primary" onclick="resetMock()"><span data-icon="refresh-cw"></span>重新开始</button>';
   html += '</div>';
   html += '</div>';
 
@@ -350,7 +350,7 @@ function resetMock() {
   var exitBtn = document.getElementById('mockExitBtn');
   if (exitBtn) exitBtn.style.display = 'none';
   var reportBtn = document.getElementById('mockReportBtn');
-  if (reportBtn) { reportBtn.disabled = false; reportBtn.textContent = '📊 查看评估'; reportBtn.style.display = 'none'; }
+  if (reportBtn) { reportBtn.disabled = false; reportBtn.innerHTML = '<span data-icon="chart-column"></span>查看评估'; reportBtn.style.display = 'none'; }
   var startBtn = document.getElementById('mockStartBtn');
   if (startBtn) startBtn.style.display = 'none';
   showMockStatus('');
@@ -396,12 +396,12 @@ function toggleMockMic() {
   mockRecognition.onstart = function() {
     mockIsListening = true;
     mockStarting = false;
-    micBtn.textContent = '🔴 停止';
+    micBtn.innerHTML = '<span data-icon="square"></span>停止';
     micBtn.style.background = '#ef4444';
     originalText = answerInput.value.trim();
     transcriptFinal = '';
     transcriptInterim = '';
-    showMockStatus('🎤 正在聆听... 说完点按钮停止');
+    showMockStatus('正在聆听... 说完点按钮停止', 'mic');
   };
 
   mockRecognition.onresult = function(event) {
@@ -419,13 +419,13 @@ function toggleMockMic() {
 
     var sep = originalText ? ' ' : '';
     answerInput.value = originalText + sep + transcriptFinal + transcriptInterim;
-    showMockStatus('🎤 聆听中... (' + (transcriptFinal + transcriptInterim).length + '字)');
+    showMockStatus('聆听中... (' + (transcriptFinal + transcriptInterim).length + '字)', 'mic');
   };
 
   mockRecognition.onerror = function(event) {
     mockIsListening = false;
     mockStarting = false;
-    micBtn.textContent = '🎤';
+    micBtn.innerHTML = '<span data-icon="mic"></span>';
     micBtn.style.background = '';
     console.error('[Mock] Speech error:', event.error);
     showMockStatus('语音识别出错，请重试');
@@ -434,12 +434,12 @@ function toggleMockMic() {
   mockRecognition.onend = function() {
     mockIsListening = false;
     mockStarting = false;
-    micBtn.textContent = '🎤';
+    micBtn.innerHTML = '<span data-icon="mic"></span>';
     micBtn.style.background = '';
     if (!answerInput.value.trim()) {
       showMockStatus('未识别到内容，请重试');
     } else {
-      showMockStatus('✅ 识别完成 (' + (transcriptFinal + transcriptInterim).length + '字)，可编辑后手动提交');
+      showMockStatus('识别完成 (' + (transcriptFinal + transcriptInterim).length + '字)，可编辑后手动提交', 'circle-check');
     }
   };
 
@@ -454,7 +454,7 @@ function stopMockMic() {
   }
   mockIsListening = false;
   var micBtn = document.getElementById('mockMicBtn');
-  if (micBtn) { micBtn.textContent = '🎤'; micBtn.style.background = ''; }
+  if (micBtn) { micBtn.innerHTML = '<span data-icon="mic"></span>'; micBtn.style.background = ''; }
 }
 
 /* ===== 历史记录 ===== */
@@ -466,7 +466,7 @@ function loadMockHistory() {
       listEl.innerHTML = '';
       return;
     }
-    var html = '<h4>📜 过往记录</h4><div class="mock-history-list">';
+    var html = '<h4><span class="ic-slot" data-icon="history"></span>过往记录</h4><div class="mock-history-list">';
     d.data.forEach(function(item){
       var date = item.created_at ? item.created_at.substring(0, 16).replace('T', ' ') : '';
       html += '<div class="mock-history-item" onclick="viewMockDetail(' + item.id + ')">' +
@@ -474,7 +474,7 @@ function loadMockHistory() {
         '<span class="htopic">' + escapeHtml(item.topic) + '</span>' +
         '<span class="hscore">' + (item.score || '-') + '分</span>' +
         '<span class="hdate">' + date + '</span>' +
-        '<button class="btn-sm" onclick="event.stopPropagation();deleteMock(' + item.id + ')" title="删除">🗑</button>' +
+        '<button class="btn-sm" onclick="event.stopPropagation();deleteMock(' + item.id + ')" title="删除"><span data-icon="trash-2"></span></button>' +
         '</div>';
     });
     html += '</div>';
@@ -489,7 +489,7 @@ function viewMockDetail(id) {
     var qa;
     try { qa = JSON.parse(item.qa_json || '[]'); } catch(e) { qa = []; }
     var html = '<div class="mock-report"><button class="btn-sm" onclick="resetMock()">← 返回</button>';
-    html += '<h3>📊 面试详情</h3>';
+    html += '<h3><span data-icon="chart-column"></span>面试详情</h3>';
     html += '<p>岗位: ' + escapeHtml(item.position) + ' | 方向: ' + escapeHtml(item.topic) + ' | 难度: ' + (item.difficulty||'') + '</p>';
     html += '<div class="report-score">评分: <span class="big-score">' + (item.score || 0) + '</span> / 100</div>';
 
@@ -508,11 +508,11 @@ function viewMockDetail(id) {
       var std = qaItem.standard_answer || {};
       if (std.key_points || std.detailed_answer) {
         html += '<div class="mock-standard">';
-        html += '<div class="mock-std-label">📖 标准答案</div>';
+        html += '<div class="mock-std-label"><span class="ic-slot" data-icon="book-open"></span>标准答案</div>';
         html += '<div class="mock-std-keys">' + escapeHtml(std.key_points || '') + '</div>';
         html += '<div class="mock-std-detail">' + escapeHtml(std.detailed_answer || '') + '</div>';
         if (std.bonus_tips) {
-          html += '<div class="mock-std-bonus">💡 加分项: ' + escapeHtml(std.bonus_tips) + '</div>';
+          html += '<div class="mock-std-bonus"><span class="ic-slot" data-icon="lightbulb"></span>加分项: ' + escapeHtml(std.bonus_tips) + '</div>';
         }
         html += '</div>';
       }
@@ -535,9 +535,10 @@ function deleteMock(id) {
 }
 
 /* ===== Helpers ===== */
-function showMockStatus(msg) {
+function showMockStatus(msg, icon) {
   var el = document.getElementById('mockStatus');
-  if (el) el.textContent = msg;
+  if (!el) return;
+  el.innerHTML = (icon ? '<span class="ic-slot" data-icon="' + icon + '"></span>' : '') + escapeHtml(msg);
 }
 
 function showMockError(msg) {

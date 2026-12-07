@@ -202,7 +202,16 @@ _CITY_MAP = {
 
 
 def _city_code(city: str) -> str:
-    return _CITY_MAP.get(city, "100010000")
+    """城市名 → BOSS city code。静态表没命中时查 geo 的全量城市表（6h 缓存）。"""
+    city = (city or "").strip()
+    if city in _CITY_MAP:
+        return _CITY_MAP[city]
+    try:
+        from ..geo import resolve_city_code
+
+        return resolve_city_code(city) or "100010000"
+    except Exception:
+        return "100010000"
 
 
 def _norm_url(url: str) -> str:

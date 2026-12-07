@@ -1,8 +1,10 @@
 """
-LLM 客户端 —— 对话走设置页配置的 AI 平台，向量化走 BGE-M3。
+LLM 客户端 —— 对话走设置页配置的模型提供商，向量化走设置页「向量化」里的提供商。
 
-- Embedding: 硅基流动 BGE-M3（OpenAI 兼容 /v1/embeddings，批量调用）
-- 对话: 设置页配置的 AI 平台（DeepSeek / OpenRouter / 自定义），OpenAI 兼容协议
+- Embedding: 设置页「向量化」里选中的任意 OpenAI 兼容 `/embeddings` 服务
+  （硅基流动 BGE-M3 / OpenAI / 百炼 / 智谱 / 自定义），批量调用
+- 对话: 设置页「模型」里选中的提供商与模型（DeepSeek / OpenRouter / 硅基流动 /
+  自定义，OpenAI 兼容协议）。提供商配置在 boss.ai_providers，旧版三个 KV 作为回退
 """
 
 import json
@@ -13,19 +15,20 @@ from typing import List, Optional, Sequence
 
 import httpx
 
-# BGE-M3 向量化配置（硅基流动，OpenAI 兼容接口）
+# 向量化兜底配置（没在设置页配提供商时用；环境变量 SILICONFLOW_* 也能顶上来）
 EMBED_DEFAULT_MODEL = "BAAI/bge-m3"
 EMBED_DEFAULT_BASE = "https://api.siliconflow.cn/v1"
 EMBED_BATCH_SIZE = 16
 _EMBED_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 
 
-# AI配置（每次调用时从SQLite设置读取）
+# AI配置（每次调用时从SQLite设置读取：先看活跃提供商，再回退旧版三件套）
 def _load_ai_config():
     cfg = {
         "api_key": "",
         "base_url": "https://api.deepseek.com",
         "model": "deepseek-chat",
+        "provider": "",
         "debug_llm_context": False,
     }
     try:
@@ -33,45 +36,62 @@ def _load_ai_config():
         import sys
 
         sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from boss.ai_providers import resolve_active
         from boss.state import get_db, get_setting
 
         get_db()
-        key = get_setting("ai_api_key")
-        if key:
-            cfg["api_key"] = key
-        url = get_setting("ai_base_url")
-        if url:
-            cfg["base_url"] = url
-        model = get_setting("ai_model")
-        if model:
-            cfg["model"] = model
+        active = resolve_active()
+        if active:
+            cfg["provider"] = active.get("provider") or ""
+            if active.get("api_key"):
+                cfg["api_key"] = active["api_key"]
+            if active.get("base_url"):
+                cfg["base_url"] = active["base_url"].rstrip("/")
+            if active.get("model"):
+                cfg["model"] = active["model"]
+        else:
+            key = get_setting("ai_api_key")
+            if key:
+                cfg["api_key"] = key
+            url = get_setting("ai_base_url")
+            if url:
+                cfg["base_url"] = url.rstrip("/")
+            model = get_setting("ai_model")
+            if model:
+                cfg["model"] = model
         cfg["debug_llm_context"] = get_setting("debug_llm_context", "false") == "true"
     except Exception:
         pass
     return cfg
 
 
-# 向量化配置（每次调用时从SQLite设置读取，回退环境变量）
+# 向量化配置（设置页「向量化」里选中的提供商；没配置时回退环境变量 SILICONFLOW_*）
 def _load_embed_config() -> dict:
     cfg = {
+        "provider": "",
         "api_key": "",
-        "base_url": (os.getenv("SILICONFLOW_BASE_URL") or "").strip() or EMBED_DEFAULT_BASE,
+        "base_url": EMBED_DEFAULT_BASE,
         "model": EMBED_DEFAULT_MODEL,
     }
     try:
-        from .state import get_db, get_setting
+        from .service_providers import resolve_embedding
 
-        get_db()
-        key = (get_setting("siliconflow_api_key") or "").strip()
-        if key:
-            cfg["api_key"] = key
-        model = (get_setting("embedding_model") or "").strip()
-        if model:
-            cfg["model"] = model
+        resolved = resolve_embedding()
+        if resolved:
+            cfg.update(
+                {
+                    "provider": resolved.get("provider") or "",
+                    "api_key": resolved.get("api_key") or "",
+                    "base_url": resolved.get("base_url") or EMBED_DEFAULT_BASE,
+                    "model": resolved.get("model") or EMBED_DEFAULT_MODEL,
+                }
+            )
     except Exception:
         pass
     if not cfg["api_key"]:
         cfg["api_key"] = (os.getenv("SILICONFLOW_API_KEY") or "").strip()
+    if not cfg["provider"] and cfg["api_key"]:
+        cfg["provider"] = "siliconflow"
     cfg["base_url"] = cfg["base_url"].rstrip("/")
     return cfg
 
@@ -81,23 +101,27 @@ def _embeddings_url(base_url: str) -> str:
 
 
 def get_embeddings(texts: Sequence[str], batch_size: int = EMBED_BATCH_SIZE) -> List[List[float]]:
-    """批量文本向量化（BGE-M3，OpenAI 兼容 /embeddings）。
+    """批量文本向量化（设置页「向量化」选中的服务，OpenAI 兼容 /embeddings）。
 
     一次请求最多 batch_size 条，避免单请求体过大；返回顺序与入参一致。
-    未配置 API Key 时抛 RuntimeError —— 调用方应把向量检索当增强项，失败要降级而不是崩溃。
+    未配置提供商时抛 RuntimeError —— 调用方应把向量检索当增强项，失败要降级而不是崩溃。
     """
     items = [t or "" for t in texts]
     if not items:
         return []
 
     cfg = _load_embed_config()
-    if not cfg["api_key"]:
+    # 配了提供商但没填密钥也算配好（自建 / 内网服务可能不需要鉴权）
+    if not cfg["api_key"] and not cfg["provider"]:
         raise RuntimeError(
-            "未配置硅基流动 API Key（设置页「硅基流动 API Key」或环境变量 SILICONFLOW_API_KEY），无法生成 embedding"
+            "未配置向量化提供商（设置页「向量化」里选一家并填 API 密钥，或设置环境变量 SILICONFLOW_API_KEY），"
+            "无法生成 embedding"
         )
 
     url = _embeddings_url(cfg["base_url"])
-    headers = {"Authorization": f"Bearer {cfg['api_key']}", "Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json"}
+    if cfg["api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['api_key']}"
     t0 = time.time()
     total_tokens = 0
     vectors: List[List[float]] = []
@@ -131,8 +155,8 @@ def get_embeddings(texts: Sequence[str], batch_size: int = EMBED_BATCH_SIZE) -> 
 
     elapsed = time.time() - t0
     print(
-        f"[{datetime.now().strftime('%H:%M:%S')}] ✅ BGE-M3 向量化完成 "
-        f"(model={cfg['model']}, {len(items)} 条, {elapsed * 1000:.0f}ms)"
+        f"[{datetime.now().strftime('%H:%M:%S')}] ✅ 向量化完成 "
+        f"(provider={cfg['provider'] or '自定义'}, model={cfg['model']}, {len(items)} 条, {elapsed * 1000:.0f}ms)"
     )
     _log_token(cfg["model"], "embedding", 0, 0, total_tokens, elapsed)
     return vectors

@@ -139,13 +139,25 @@ async function doSearch() {
 
   var kwVal = kw.value.trim();
   var cityVal = city ? city.value.trim() : '';
+  // 区/商圈、公司规模是多选组件，值分别是区 code 和规模 code
+  var payload = { keyword: kwVal, city: cityVal, limit: 30 };
+  var districts = getMultiSelectValues('searchDistrict');
+  if (districts.length) payload.districts = districts;
+  var scales = getMultiSelectValues('searchScale');
+  if (scales.length) payload.company_size = scales;
+  // 薪资/经验/学历/类型/融资阶段：BOSS 招聘页的筛选编码，带上才真正参与搜索
+  [['searchSalary', 'salary'], ['searchExperience', 'experience'], ['searchDegree', 'degree'],
+   ['searchJobType', 'job_type'], ['searchStage', 'stage']].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (el && el.value) payload[pair[1]] = el.value;
+  });
   var btn = document.getElementById('btnSearch');
   if (btn) { btn.disabled = true; btn.textContent = '搜索中...'; }
   try {
     var r = await fetch('/api/jobs/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keyword: kwVal, city: cityVal, limit: 30 })
+      body: JSON.stringify(payload)
     });
     if (!r.ok) {
       var ed = await r.json().catch(function() { return { detail: r.statusText }; });
@@ -169,6 +181,8 @@ function batchSearch() { doSearch(); }
 
 // ── Settings ──
 async function loadSettings() {
+  if (typeof ModelSettings !== 'undefined') ModelSettings.load();
+  if (typeof ServiceSettings !== 'undefined') ServiceSettings.load();
   try {
     var r = await fetch('/api/settings'); var d = await r.json();
     // 填充原有表单字段（设置页是硬编码的 input 表单，不是动态表格）
@@ -182,32 +196,25 @@ async function loadSettings() {
       var el = document.getElementById(elId), key = mapping[elId];
       if (el && d[key] !== undefined) { el.value = d[key]; }
     });
-    var ak = document.getElementById('setAIApiKey'); if (ak && d.ai_api_key) ak.value = d.ai_api_key;
-    var au = document.getElementById('setAIBaseUrl'); if (au && d.ai_base_url) au.value = d.ai_base_url;
-    var am = document.getElementById('setAIModel'); if (am && d.ai_model) am.value = d.ai_model;
-    var mt = document.getElementById('setMineruToken'); if (mt && d.mineru_api_token) mt.value = d.mineru_api_token;
-    var sk = document.getElementById('setSiliconflowKey'); if (sk && d.siliconflow_api_key) sk.value = d.siliconflow_api_key;
-    var em = document.getElementById('setEmbeddingModel'); if (em && d.embedding_model) em.value = d.embedding_model;
   } catch(e) {}
 }
+
 async function saveSettings() {
   try {
     var fields = {
       setLocation: 'default_city', setWechat: 'wechat_id', setResume: 'resume_summary',
       setGreeting: 'greeting_template', setDailyLimit: 'daily_apply_limit',
       setMinDelay: 'min_reply_delay_sec', setMaxDelay: 'max_reply_delay_sec',
-      setSearchKeywords: 'search_keywords', setAutoReply: 'auto_reply_enabled',
-      setAIApiKey: 'ai_api_key', setAIBaseUrl: 'ai_base_url', setAIModel: 'ai_model',
-      setMineruToken: 'mineru_api_token',
-      setSiliconflowKey: 'siliconflow_api_key',
-      setEmbeddingModel: 'embedding_model'
+      setSearchKeywords: 'search_keywords', setAutoReply: 'auto_reply_enabled'
     };
     var ps = [];
     Object.keys(fields).forEach(function(elId) {
       var el = document.getElementById(elId);
+      // 密钥留空 = 保持已存储的那把（后端不会用空串覆盖）
       if (el && el.value !== undefined) ps.push(saveSetting(fields[elId], el.value));
     });
     await Promise.all(ps);
+    loadSettings();
     alert('设置已保存');
   } catch(e) { alert('保存失败: ' + e.message); }
 }
@@ -252,8 +259,6 @@ function loadKbStats() {}
 function loadShortlists() {}
 function batchApplyPending() { toast('请先搜索岗位后调用投递 API'); }
 function batchApplyAll() { batchApplyPending(); }
-function selectAllScale() {}
-function toggleScaleMulti() {}
 function doKbImport() {}
 function switchKbMode() {}
 function qaAsk() {}

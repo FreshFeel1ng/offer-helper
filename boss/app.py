@@ -271,6 +271,27 @@ CITY_MAP = {
     "全国": "100010000",
 }
 
+NATIONWIDE_CITY_CODE = "100010000"
+
+
+def _resolve_city_code(city: Optional[str]) -> str:
+    """城市名/城市码 → BOSS city code。
+
+    静态表只覆盖 52 个常用城市，而下拉框给的是 BOSS 全量城市（370+），
+    所以静态表没命中时再查 geo 的城市表（6h 缓存），最后才兜底「全国」。
+    """
+    name = (city or get_setting("default_city", "全国") or "").strip()
+    if not name:
+        return NATIONWIDE_CITY_CODE
+    if name in CITY_MAP:
+        return CITY_MAP[name]
+    try:
+        from .geo import resolve_city_code
+
+        return resolve_city_code(name) or NATIONWIDE_CITY_CODE
+    except Exception:
+        return NATIONWIDE_CITY_CODE
+
 
 def _normalize_job_url(url: str) -> str:
     url = (url or "").strip()
@@ -385,6 +406,15 @@ class SearchRequest(BaseModel):
     # company_size 支持列表多选 / 字符串单值 / "302,303" 逗号串
     company_size: Optional[List[str]] = None  # 列表形式优先
     company_size_str: Optional[str] = None  # 兼容旧的字符串字段
+    # 招聘页筛选项：薪资 / 经验 / 学历 / 类型 / 融资阶段（BOSS 编码，逗号串表示多选）
+    #   salary 402~407（3K以下…50K以上）· experience 102~108（应届…10年以上）
+    #   degree 202~209（大专…博士）· job_type 1 全职 / 2 兼职
+    #   stage 801~808（未融资…不需要融资）
+    salary: Optional[str] = None
+    experience: Optional[str] = None
+    degree: Optional[str] = None
+    job_type: Optional[str] = None
+    stage: Optional[str] = None
 
 
 class ApplyRequest(BaseModel):
@@ -444,6 +474,34 @@ class SettingsUpdate(BaseModel):
     mineru_api_token: Optional[str] = None  # MinerU PDF 解析 Token
     siliconflow_api_key: Optional[str] = None  # 硅基流动 BGE-M3 embedding
     embedding_model: Optional[str] = None  # 嵌入模型名
+    # 显式清除：这些键即使传了空串也不生效，要清只能点名
+    clear_keys: Optional[List[str]] = None
+
+
+class AIProviderPayload(BaseModel):
+    """一家模型提供商。api_key 留空 = 保持已存储的密钥，永不回传。"""
+
+    id: Optional[str] = None
+    name: Optional[str] = None
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    builtin: Optional[bool] = None
+    models: Optional[List[dict]] = None
+    mode: Optional[str] = None  # 文档解析服务的解析模式（MinerU 语言 / LlamaParse 结果类型）
+    clear_key: bool = False
+
+
+class AIActivePayload(BaseModel):
+    provider: str
+    model: Optional[str] = ""
+
+
+class AIModelsPayload(BaseModel):
+    """探测模型列表 / 测试连接：没填地址和密钥时用已存的那家。"""
+
+    provider: Optional[str] = ""
+    base_url: Optional[str] = ""
+    api_key: Optional[str] = ""
 
 
 class CompanyPreviewRequest(BaseModel):
@@ -492,11 +550,25 @@ async def broadcast_ws(message: dict):
 # ══════════════════════════════════════
 
 
+def _static_version() -> str:
+    """静态资源版本戳：取 static/ 下最新的 mtime。
+
+    dashboard.html 里写 `?v=__V__`，这里替换成真实版本。改了 CSS/JS 之后 URL 自动变，
+    桌面端（Electron）和浏览器都不会再拿缓存里的旧样式 —— 省掉手动改 `?v=3` 的疏漏。
+    """
+    try:
+        newest = max((p.stat().st_mtime for p in static_dir.rglob("*") if p.is_file()), default=0)
+    except OSError:
+        newest = 0
+    return str(int(newest) or int(time.time()))
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     html_path = static_dir / "dashboard.html"
     if html_path.exists():
-        resp = HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+        html = html_path.read_text(encoding="utf-8").replace("__V__", _static_version())
+        resp = HTMLResponse(content=html)
         resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         resp.headers["Pragma"] = "no-cache"
         return resp
@@ -652,7 +724,16 @@ async def start_automation():
         automation = await _run_pw(_do_start)
     except Exception as e:
         automation = None
-        return {"status": "error", "message": f"浏览器启动失败: {e}"}
+        msg = f"浏览器启动失败: {e}"
+        detail = str(e)
+        if "Executable doesn't exist" in detail:
+            msg += (
+                "\n→ 本机还没下载 Playwright 的 Firefox，在项目目录执行："
+                ".\\.venv\\Scripts\\python.exe -m playwright install firefox"
+            )
+        elif "Sync API inside the asyncio loop" in detail:
+            msg += "\n→ 上一次启动失败留了个 Playwright 上下文占着浏览器线程，重启后端（或桌面端）后再试"
+        return {"status": "error", "message": msg}
 
     if automation is None or automation.page is None:
         automation = None
@@ -914,7 +995,7 @@ async def search_jobs(req: SearchRequest):
     if not automation or automation.page is None:
         raise HTTPException(status_code=503, detail="浏览器未启动，请先到设置Tab点击「启动浏览器」")
     async with _lock_browser():
-        city_code = CITY_MAP.get(req.city or get_setting("default_city", "全国"), "100010000")
+        city_code = _resolve_city_code(req.city)
         try:
             # 合并 company_size 列表/字符串两路来源（前端可用 list，旧 CLI 可用 str）
             cs_list: list = []
@@ -944,6 +1025,16 @@ async def search_jobs(req: SearchRequest):
                 else:
                     ar_list = [str(req.areas).strip()]
 
+            # 薪资/经验/学历/类型/融资阶段：BOSS 招聘页的筛选项，交给 search() 拼进
+            # joblist.json 表单与落地页 URL（空值/非法编码会被 normalize_job_filters 丢掉）
+            job_filters = {
+                "salary": req.salary,
+                "experience": req.experience,
+                "degree": req.degree,
+                "job_type": req.job_type,
+                "stage": req.stage,
+            }
+
             jobs = await _run_pw(
                 automation.search,
                 req.keyword,
@@ -952,6 +1043,7 @@ async def search_jobs(req: SearchRequest):
                 "",  # 旧单区字段已合并到 ds_list
                 cs_list if cs_list else None,  # 规模列表
                 ar_list if ar_list else None,  # 工作区域列表
+                job_filters,  # 薪资/经验/学历/类型/融资阶段
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"搜索失败: {e}")
@@ -1098,7 +1190,7 @@ async def api_companies_preview(
         raise HTTPException(status_code=400, detail="keyword 或 company 至少给一个")
 
     # 1) 搜索：合并 districts/company_size/areas
-    city_code = CITY_MAP.get(city or get_setting("default_city", "全国"), "100010000")
+    city_code = _resolve_city_code(city)
     ds_list = [x.strip() for x in (districts or "").split(",") if x.strip()] or None
     cs_list = [x.strip() for x in (company_size or "").split(",") if x.strip()] or None
     ar_list = [x.strip() for x in (areas or "").split(",") if x.strip()] or None
@@ -2080,11 +2172,25 @@ async def resume_auto_reply(conv_id: int):
 
 @app.get("/api/geo/cities")
 def geo_cities(force: bool = False):
-    """BOSS 支持的招聘城市列表。"""
-    try:
-        from boss.geo import get_cities
+    """BOSS 支持的招聘城市列表。
 
-        return {"cities": get_cities(force=force)}
+    返回分档结构，前端下拉默认只列热门 + 省会，输入时再搜全量：
+      cities    全量城市 [{name, code}]
+      hot       热门城市（BOSS hotCityList，不含「全国」）
+      capitals  省会 / 直辖市
+      groups    其余城市按省份分组 [{name, cities}]
+    """
+    try:
+        from boss.geo import get_city_index
+
+        index = get_city_index(force=force)
+        return {
+            "cities": index["cities"],
+            "hot": index["hot"],
+            "capitals": index["capitals"],
+            "groups": index["groups"],
+            "total": len(index["cities"]),
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取城市失败: {e}")
 
@@ -2214,22 +2320,47 @@ async def geo_areas(city: str):
 #  设置
 # ══════════════════════════════════════
 
+# 只写不读的密钥：GET /api/settings 只回「配没配」+ 掩码提示
+_SECRET_SETTINGS = ("ai_api_key", "mineru_api_token", "siliconflow_api_key")
+# 整张提供商表（含各家密钥）不从这里出去：前端走 /api/ai/... 的安全视图
+_PROVIDER_STORES = ("ai_providers", "embedding_providers", "parser_providers")
+
+
+def _mask_secret(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    return "••••" if len(text) <= 8 else f"{text[:3]}…{text[-4:]}"
+
 
 @app.get("/api/settings")
 def read_settings():
     settings = get_all_settings()
-    # 检查AI Key是否已配置
-    ai_key = settings.get("ai_api_key", "")
-    settings["ai_key_configured"] = "true" if ai_key and len(ai_key) > 10 else "false"
+    # 密钥只写不读：回给前端的只有「配没配」和掩码提示，明文永不离开服务端
+    for key in _SECRET_SETTINGS:
+        value = settings.pop(key, "") or ""
+        settings[f"{key}_configured"] = "true" if value else "false"
+        if key == "ai_api_key":
+            settings["ai_key_configured"] = "true" if len(value) > 10 else "false"
+        settings[f"{key}_hint"] = _mask_secret(value) if value else ""
+    for key in _PROVIDER_STORES:
+        settings.pop(key, None)
     return {"settings": settings}
 
 
 @app.put("/api/settings")
 async def update_settings(req: SettingsUpdate):
     updates = {}
+    payload = req.model_dump()
+    clear_keys = payload.pop("clear_keys", None) or []
+    for actual_key in clear_keys:
+        if actual_key in _SECRET_SETTINGS:
+            set_setting(actual_key, "")
+            updates[f"{actual_key}_configured"] = "false"
+            updates[f"{actual_key}_hint"] = ""
     # greeting_enabled → 实际 key 是 ai_greeting_enabled
     _key_alias = {"greeting_enabled": "ai_greeting_enabled"}
-    for k, v in req.model_dump().items():
+    for k, v in payload.items():
         actual_key = _key_alias.get(k, k)
         if actual_key == "ai_api_key" and v:
             set_setting("ai_api_key", str(v))
@@ -2245,6 +2376,261 @@ async def update_settings(req: SettingsUpdate):
             updates[actual_key] = str(v)
     await broadcast_ws({"type": "settings_updated", "updates": updates})
     return {"status": "ok", "updated": updates}
+
+
+# ══════════════════════════════════════
+#  模型提供商（设置页「模型」）
+# ══════════════════════════════════════
+
+
+@app.get("/api/ai/providers")
+def ai_providers_list():
+    """提供商行：密钥只给 key_configured / key_hint，模型目录完整返回。"""
+    try:
+        from .ai_providers import public_view
+
+        return public_view()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"读取模型提供商失败: {e}")
+
+
+@app.put("/api/ai/providers/{provider_id}")
+async def ai_provider_save(provider_id: str, req: AIProviderPayload):
+    try:
+        from .ai_providers import save_provider
+
+        payload = req.model_dump()
+        payload["id"] = provider_id
+        view = save_provider(payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存提供商失败: {e}")
+    await broadcast_ws({"type": "settings_updated", "updates": {"ai_provider": provider_id}})
+    return view
+
+
+@app.delete("/api/ai/providers/{provider_id}")
+async def ai_provider_delete(provider_id: str):
+    try:
+        from .ai_providers import delete_provider
+
+        view = delete_provider(provider_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除提供商失败: {e}")
+    await broadcast_ws({"type": "settings_updated", "updates": {"ai_provider_deleted": provider_id}})
+    return view
+
+
+@app.post("/api/ai/active")
+async def ai_set_active(req: AIActivePayload):
+    """切换当前使用的提供商 / 模型 —— 之后所有 AI 调用都走它。"""
+    try:
+        from .ai_providers import set_active
+
+        view = set_active(req.provider, req.model or "")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"切换模型失败: {e}")
+    await broadcast_ws({"type": "settings_updated", "updates": {"ai_active": req.provider}})
+    return view
+
+
+def _resolve_probe_target(req: AIModelsPayload):
+    """探测目标：优先用表单里的地址/密钥；缺哪个就用已存提供商的那一份。"""
+    base_url = (req.base_url or "").strip()
+    from .ai_providers import check_api_key, load_providers
+
+    api_key = check_api_key(req.api_key or "")
+    if req.provider and (not base_url or not api_key):
+        provider = next((p for p in load_providers() if p["id"] == req.provider), None)
+        if provider is not None:
+            base_url = base_url or (provider.get("base_url") or "")
+            api_key = api_key or (provider.get("api_key") or "")
+    if not base_url:
+        raise ValueError("请先填写 API 地址，再获取模型")
+    return base_url, api_key
+
+
+@app.post("/api/ai/discover")
+def ai_discover_models(req: AIModelsPayload):
+    """问提供商要模型列表：新增提供商一次填完，不用先保存再回头补模型。"""
+    try:
+        from .ai_providers import discover_models
+
+        base_url, api_key = _resolve_probe_target(req)
+        models = discover_models(base_url, api_key)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取可用模型失败: {e}")
+    return {"base_url": base_url.rstrip("/"), "models": models}
+
+
+@app.post("/api/ai/test")
+def ai_test_connection(req: AIModelsPayload):
+    """测试连接：地址通不通、密钥对不对、顺便报出模型数量。"""
+    try:
+        from .ai_providers import test_connection
+
+        base_url, api_key = _resolve_probe_target(req)
+    except ValueError as e:
+        return {"ok": False, "message": str(e), "latency_ms": 0, "model_count": 0}
+    return test_connection(base_url, api_key)
+
+
+# ══════════════════════════════════════
+#  向量化 / 文档解析（设置页「向量化」「文档解析」）
+#
+#  和「模型」同一套交互，但各存各的提供商表（embedding_providers / parser_providers）：
+#  对话模型不一定是能向量化的模型，PDF 解析服务更是另一类东西。
+# ══════════════════════════════════════
+
+
+def _service_view(kind: str, label: str):
+    try:
+        from .service_providers import public_view
+
+        return public_view(kind)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"读取{label}提供商失败: {e}")
+
+
+def _service_save(kind: str, label: str, provider_id: str, req: AIProviderPayload):
+    try:
+        from .service_providers import save_provider
+
+        payload = req.model_dump()
+        payload["id"] = provider_id
+        return save_provider(kind, payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存{label}提供商失败: {e}")
+
+
+def _service_delete(kind: str, label: str, provider_id: str):
+    try:
+        from .service_providers import delete_provider
+
+        return delete_provider(kind, provider_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除{label}提供商失败: {e}")
+
+
+def _service_activate(kind: str, label: str, req: AIActivePayload):
+    try:
+        from .service_providers import set_active
+
+        return set_active(kind, req.provider, req.model or "")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"切换{label}失败: {e}")
+
+
+def _service_test(kind: str, req: AIModelsPayload):
+    try:
+        from .service_providers import test_provider
+
+        return test_provider(kind, req.model_dump())
+    except ValueError as e:
+        return {"ok": False, "message": str(e), "latency_ms": 0, "model_count": 0}
+
+
+@app.get("/api/ai/embedding/providers")
+def embedding_providers_list():
+    """向量化提供商：密钥只给 key_configured / key_hint，模型目录完整返回。"""
+    return _service_view("embedding", "向量化")
+
+
+@app.put("/api/ai/embedding/providers/{provider_id}")
+async def embedding_provider_save(provider_id: str, req: AIProviderPayload):
+    view = _service_save("embedding", "向量化", provider_id, req)
+    await broadcast_ws({"type": "settings_updated", "updates": {"embedding_provider": provider_id}})
+    return view
+
+
+@app.delete("/api/ai/embedding/providers/{provider_id}")
+async def embedding_provider_delete(provider_id: str):
+    view = _service_delete("embedding", "向量化", provider_id)
+    await broadcast_ws({"type": "settings_updated", "updates": {"embedding_provider_deleted": provider_id}})
+    return view
+
+
+@app.post("/api/ai/embedding/active")
+async def embedding_set_active(req: AIActivePayload):
+    """切换当前用的向量化提供商 / 模型 —— 之后 JD 相似度、简历语义检索都走它。"""
+    view = _service_activate("embedding", "向量化", req)
+    await broadcast_ws({"type": "settings_updated", "updates": {"embedding_active": req.provider}})
+    return view
+
+
+@app.post("/api/ai/embedding/discover")
+def embedding_discover_models(req: AIModelsPayload):
+    """问向量化提供商要模型列表（OpenAI 兼容 /models）。"""
+    from .ai_providers import discover_models
+    from .service_providers import probe_target
+
+    try:
+        target = probe_target("embedding", req.model_dump())
+        base_url = target["base_url"]
+        if not base_url:
+            raise ValueError("请先填写 API 地址，再获取模型")
+        models = discover_models(base_url, target["api_key"])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取可用模型失败: {e}")
+    return {"base_url": base_url.rstrip("/"), "models": models}
+
+
+@app.post("/api/ai/embedding/test")
+def embedding_test_connection(req: AIModelsPayload):
+    return _service_test("embedding", req)
+
+
+@app.get("/api/ai/parser/providers")
+def parser_providers_list():
+    """文档解析提供商：本地 / MinerU / LlamaParse / Unstructured / 自定义。"""
+    return _service_view("parser", "文档解析")
+
+
+@app.put("/api/ai/parser/providers/{provider_id}")
+async def parser_provider_save(provider_id: str, req: AIProviderPayload):
+    view = _service_save("parser", "文档解析", provider_id, req)
+    await broadcast_ws({"type": "settings_updated", "updates": {"parser_provider": provider_id}})
+    return view
+
+
+@app.delete("/api/ai/parser/providers/{provider_id}")
+async def parser_provider_delete(provider_id: str):
+    view = _service_delete("parser", "文档解析", provider_id)
+    await broadcast_ws({"type": "settings_updated", "updates": {"parser_provider_deleted": provider_id}})
+    return view
+
+
+@app.post("/api/ai/parser/active")
+async def parser_set_active(req: AIActivePayload):
+    """切换当前用的文档解析服务；本地解析也是一个可选提供商。"""
+    view = _service_activate("parser", "文档解析", req)
+    await broadcast_ws({"type": "settings_updated", "updates": {"parser_active": req.provider}})
+    return view
+
+
+@app.post("/api/ai/parser/test")
+def parser_test_connection(req: AIModelsPayload):
+    return _service_test("parser", req)
+
 
 # ══════════════════════════════════════
 #  线下面试地点追踪
@@ -2712,13 +3098,13 @@ async def assistant_start():
     if _assistant_process and _assistant_process.poll() is None:
         return {"status": "already_running", "port": _ASSISTANT_PORT}
 
-    # 检查 AI API Key 是否已配置
-    from .state import get_setting
-    api_key = get_setting("ai_api_key")
-    if not api_key:
+    # 检查模型提供商是否已配好密钥（旧版只有一个 ai_api_key，现在看活跃提供商）
+    from .ai_providers import resolve_active
+
+    if not resolve_active().get("api_key"):
         return {
             "status": "no_api_key",
-            "detail": "请先在「设置」页面配置 AI API Key（ai_api_key）",
+            "detail": "请先在「设置 → 模型」里选一个提供商并填好 API 密钥",
         }
 
     # 检查端口是否被僵尸进程占用，尝试释放

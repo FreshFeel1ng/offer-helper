@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- 本地静态启动页，无任何外部资源引用；不设 CSP 以便主进程用 executeJavaScript 更新状态文字 -->
+<title>offer-helper</title>
+<style>
+  :root {
+    --accent: #4168e6;
+    --accent-2: #2f4c8f;
+    --bg: #f6f7f9;
+    --text: #111318;
+    --text-2: #6b7280;
+    --border: rgba(15, 17, 21, .10);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .card { text-align: center; }
+  .logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 20px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    box-shadow: 0 10px 30px rgba(65, 118, 230, .28);
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: .2px;
+  }
+  .sub {
+    margin: 0 0 26px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .bar {
+    width: 260px;
+    height: 3px;
+    margin: 0 auto 14px;
+    border-radius: 99px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .bar::after {
+    content: "";
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    animation: slide 1.15s ease-in-out infinite;
+  }
+  @keyframes slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(350%); }
+  }
+  #status {
+    font-size: 12px;
+    color: var(--text-2);
+    min-height: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">OH</div>
+    <h1>offer-helper</h1>
+    <p class="sub">AI 驱动的智能求职助手</p>
+    <div class="bar"></div>
+    <div id="status">正在启动…</div>
+  </div>
+</body>
+</html>

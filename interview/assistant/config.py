@@ -1,8 +1,9 @@
 """
 面试助手配置 - 兼容 offer-helper 的 LLM 配置体系
 
-优先从 boss_state (SQLite settings 表) 读取配置,
-回退到环境变量。
+对话模型优先从 boss_state (SQLite settings 表) 读取，回退到环境变量；
+向量化 / 文档解析由设置页「向量化」「文档解析」里的提供商决定，每次调用时现读
+（见 `boss.service_providers`），这里只在启动时打印一条当前生效的配置。
 """
 import os
 import sys
@@ -26,15 +27,9 @@ class AssistantConfig:
         self.temperature: float = 0.7
         self.max_tokens: int = 500
 
-        # MinerU PDF 解析
-        self.mineru_api_token: str = os.getenv("MINERU_API_TOKEN", "")
-
-        # 硅基流动（嵌入模型）
-        self.siliconflow_api_key: str = os.getenv("SILICONFLOW_API_KEY", "")
-        self.siliconflow_base_url: str = os.getenv("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1")
-
-        # 嵌入模型（向量检索用；仅需 API，不需要本地向量库）
-        self.embedding_model: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
+        # 向量化 / 文档解析：仅用于启动日志，真正生效的配置每次调用时现读
+        self.embedding_provider: str = ""
+        self.parser_provider: str = "local"
 
         # 从 offer-helper 的 boss_state 加载 AI 配置
         self._load_from_boss_state()
@@ -43,6 +38,7 @@ class AssistantConfig:
         """从 boss_state SQLite 读取配置"""
         try:
             from boss.state import get_db, get_setting
+
             get_db()
 
             key = get_setting("ai_api_key")
@@ -57,30 +53,22 @@ class AssistantConfig:
             if model:
                 self.llm_model = model
 
-            # MinerU token
-            mineru_token = get_setting("mineru_api_token")
-            if mineru_token:
-                self.mineru_api_token = mineru_token
-                os.environ["MINERU_API_TOKEN"] = mineru_token
-
-            # 硅基流动 (BGE-M3 embedding)
-            sf_key = get_setting("siliconflow_api_key")
-            if sf_key:
-                self.siliconflow_api_key = sf_key
-                os.environ["SILICONFLOW_API_KEY"] = sf_key
-
-            # 嵌入模型
-            emb_model = get_setting("embedding_model")
-            if emb_model:
-                self.embedding_model = emb_model
-
-            print(f"[AssistantConfig] 从 boss_state 加载配置: model={self.llm_model}, embed={self.embedding_model}")
+            print(f"[AssistantConfig] 从 boss_state 加载配置: model={self.llm_model}")
         except Exception as e:
             print(f"[AssistantConfig] boss_state 加载失败，使用环境变量: {e}")
             # 回退环境变量
             env_key = os.getenv("DEEPSEEK_API_KEY", "")
             if env_key:
                 self.deepseek_api_key = env_key
+
+        try:
+            from boss.service_providers import resolve_embedding, resolve_parser
+
+            self.embedding_provider = resolve_embedding().get("provider") or ""
+            self.parser_provider = resolve_parser().get("provider") or "local"
+            print(f"[AssistantConfig] 向量化={self.embedding_provider or '未配置'} 文档解析={self.parser_provider}")
+        except Exception as e:
+            print(f"[AssistantConfig] 读取向量化 / 文档解析配置失败: {e}")
 
     def validate(self):
         """验证必要配置"""

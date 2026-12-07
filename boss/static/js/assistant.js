@@ -81,7 +81,7 @@ function assistantConnectWS(){
       if(!_asstCurrentAnswer){
         _asstCurrentAnswer=document.createElement('div');
         _asstCurrentAnswer.style.cssText='margin-bottom:12px;padding:8px 12px;background:var(--bg-card);border-radius:8px;border-left:3px solid var(--accent);';
-        _asstCurrentAnswer.innerHTML='<div style="font-size:10px;color:var(--accent);margin-bottom:4px;">🤖 AI 回答</div><div class="ansBody" style="line-height:1.6;white-space:pre-wrap;"></div>';
+        _asstCurrentAnswer.innerHTML='<div style="font-size:10px;color:var(--accent);margin-bottom:4px;display:flex;align-items:center;gap:4px;"><span data-icon="bot"></span>AI 回答</div><div class="ansBody" style="line-height:1.6;white-space:pre-wrap;"></div>';
         area.prepend(_asstCurrentAnswer);
       }
       let body=_asstCurrentAnswer.querySelector('.ansBody');
@@ -89,8 +89,8 @@ function assistantConnectWS(){
       _asstCurrentAnswer.scrollIntoView({behavior:'smooth',block:'nearest'});
       if(d.payload.isComplete){
         let dot=document.createElement('span');
-        dot.style.cssText='color:var(--green);font-size:10px;margin-left:6px;';
-        dot.textContent=' ✓ 完成';
+        dot.style.cssText='color:var(--green);font-size:10px;margin-left:6px;display:inline-flex;align-items:center;gap:3px;';
+        dot.innerHTML='<span data-icon="check"></span>完成';
         body.appendChild(dot);
         _asstCurrentAnswer=null;
       }
@@ -217,10 +217,10 @@ function updateMicUI(){
   var btn=document.getElementById('asstMicBtn');
   var label=document.getElementById('asstMicLabel');
   if(_asstListening){
-    if(btn){btn.classList.add('listening');btn.textContent='🔴';}
+    if(btn){btn.classList.add('listening');btn.innerHTML='<span data-icon="square"></span>';}
     if(label){label.textContent='正在聆听...';label.style.color='var(--red)';}
   }else{
-    if(btn){btn.classList.remove('listening');btn.textContent='🎤';}
+    if(btn){btn.classList.remove('listening');btn.innerHTML='<span data-icon="mic"></span>';}
     if(label){label.textContent='点击麦克风开始';label.style.color='var(--text-3)';}
   }
 }
@@ -267,10 +267,10 @@ function updateSysAudioUI(){
   var btn=document.getElementById('asstSysAudioBtn');
   var label=document.getElementById('asstSysAudioLabel');
   if(_asstSysAudioActive){
-    if(btn){btn.textContent='■ 停止捕获';btn.classList.add('listening');}
+    if(btn){btn.innerHTML='<span data-icon="square"></span>停止捕获';btn.classList.add('listening');}
     if(label){label.textContent='捕获中...';label.style.color='var(--green)';}
   }else{
-    if(btn){btn.textContent='▶ 开始捕获';btn.classList.remove('listening');}
+    if(btn){btn.innerHTML='<span data-icon="play"></span>开始捕获';btn.classList.remove('listening');}
     if(label){label.textContent='未启用';label.style.color='var(--text-3)';}
   }
 }

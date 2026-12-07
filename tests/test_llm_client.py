@@ -70,9 +70,9 @@ def _embeddings_payload(count, dim=8, offset=0):
     }
 
 
-def test_embedding_requires_api_key(state):
+def test_embedding_requires_provider(state):
     state.set_setting("siliconflow_api_key", "")
-    with pytest.raises(RuntimeError, match="硅基流动 API Key"):
+    with pytest.raises(RuntimeError, match="未配置向量化提供商"):
         llm_client.get_embeddings(["你好"])
 
 
@@ -154,13 +154,22 @@ def test_chat_requires_api_key(state):
         llm_client.llm_chat_deepseek([{"role": "user", "content": "hi"}])
 
 
-def test_interview_assistant_also_uses_bge_m3(monkeypatch):
-    """面试模块的向量化走同一个 BGE-M3 接口（分批评分/简历检索都依赖它）。"""
+def test_interview_assistant_uses_configured_embedding_provider(state, monkeypatch):
+    """面试模块的向量化跟主服务走同一家提供商（设置页「向量化」里选中的那家）。"""
     from assistant import llm_client as assistant_client
-    from assistant.config import config
 
-    monkeypatch.setattr(config, "siliconflow_api_key", "sk-interview", raising=False)
-    monkeypatch.setattr(config, "embedding_model", "BAAI/bge-m3", raising=False)
+    from boss import service_providers
+
+    service_providers.save_provider(
+        "embedding",
+        {
+            "id": "relay",
+            "base_url": "https://relay.example/v1",
+            "api_key": "sk-interview",
+            "models": [{"id": "BAAI/bge-m3"}],
+        },
+    )
+    service_providers.set_active("embedding", "relay", "BAAI/bge-m3")
 
     calls = []
     monkeypatch.setattr(
@@ -182,6 +191,10 @@ def test_interview_assistant_also_uses_bge_m3(monkeypatch):
     assert len(vectors) == 2
     assert [call["json"]["model"] for call in calls] == ["BAAI/bge-m3", "BAAI/bge-m3"]
     assert [call["json"]["input"] for call in calls] == [["简历块一"], ["简历块二"]]
+    assert [call["url"] for call in calls] == ["https://relay.example/v1/embeddings"] * 2
+    assert calls[0]["headers"]["Authorization"] == "Bearer sk-interview"
+    # 简历块向量缓存按这个模型名判断能不能复用
+    assert assistant_client.embedding_model_name() == "BAAI/bge-m3"
 
 
 def test_no_ollama_left_in_codebase():
@@ -194,7 +207,7 @@ def test_no_ollama_left_in_codebase():
     for path in root.rglob("*"):
         if not path.is_file() or path.suffix not in suffixes:
             continue
-        if any(part in {".git", "__pycache__", "node_modules", "data", "tests"} for part in path.parts):
+        if any(part in {".git", ".venv", "__pycache__", "node_modules", "data", "tests"} for part in path.parts):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore").lower()
         if "ollama" in text or "11434" in text:

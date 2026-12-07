@@ -2,10 +2,11 @@
 简历解析与项目知识库
 
 支持 PDF / DOCX / 纯文本简历解析，提取项目经历。
+文档解析走设置页「文档解析」里选中的服务（本地 / MinerU / LlamaParse / Unstructured /
+自定义），云端失败自动回退本地，细节见 `parsers.py`。
 基于提取的内容构建知识库，面试时检索相关经历生成针对性回答。
 检索支持两种模式：关键词匹配 / 语义向量（本地内存余弦检索，无需向量数据库）。
 """
-import io
 import json
 import re
 from dataclasses import dataclass, field
@@ -14,8 +15,7 @@ from typing import Optional
 
 import numpy as np
 
-from . import llm_client
-from .config import config
+from . import llm_client, parsers
 
 # 简历数据根目录
 RESUME_ROOT = Path(__file__).parent.parent / "data" / "resumes"
@@ -75,175 +75,16 @@ class ResumeData:
 
 
 class ResumeParser:
-    """简历解析器：支持 PDF、DOCX、TXT"""
+    """简历解析器：按设置页选的解析服务解析 PDF / DOCX / TXT（云端失败回退本地）。"""
 
     def parse(self, content: bytes, filename: str) -> str:
-        """根据文件类型解析简历"""
-        ext = Path(filename).suffix.lower()
-        if ext == ".pdf":
-            # 优先用 MinerU 精准解析 API，失败回退本地解析
-            if config.mineru_api_token:
-                text = self._parse_with_mineru(content, filename)
-                if text.strip():
-                    return text.strip()
-                print("[Resume] MinerU 返回空，回退本地解析")
-            return self._parse_pdf(content)
-        elif ext in (".docx", ".doc"):
-            return self._parse_docx(content)
-        else:
-            return content.decode("utf-8", errors="ignore")
-
-    def _parse_with_mineru(self, content: bytes, filename: str) -> str:
-        """使用 MinerU 精准解析 API"""
-        import time
-        import zipfile
-
-        import requests
-
-        token = config.mineru_api_token
-        base = "https://mineru.net/api/v4"
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        }
-
-        try:
-            print("[Resume] MinerU: 获取上传链接...")
-            data = {
-                "enable_formula": True,
-                "enable_table": True,
-                "language": "ch",
-                "files": [
-                    {
-                        "name": filename,
-                        "is_ocr": True,
-                        "data_id": "resume_0",
-                    }
-                ],
-            }
-            resp = requests.post(f"{base}/file-urls/batch", headers=headers, json=data, timeout=30)
-
-            if resp.status_code != 200:
-                print(f"[Resume] MinerU 请求失败: {resp.status_code} {resp.text[:200]}")
-                return ""
-
-            result = resp.json()
-            if result.get("code") != 0:
-                print(f"[Resume] MinerU 业务失败: {result.get('msg', '')}")
-                return ""
-
-            batch_id = result["data"]["batch_id"]
-            file_urls = result["data"]["file_urls"]
-            if not file_urls:
-                print("[Resume] MinerU: 未获取到上传链接")
-                return ""
-
-            print("[Resume] MinerU: 上传文件...")
-            upload_resp = requests.put(file_urls[0], data=content, timeout=120)
-            if upload_resp.status_code not in (200, 201):
-                print(f"[Resume] MinerU 上传失败: {upload_resp.status_code}")
-                return ""
-
-            print(f"[Resume] MinerU: batch_id={batch_id}, 等待解析...")
-
-            result_url = f"{base}/extract-results/batch/{batch_id}"
-            for attempt in range(40):
-                time.sleep(3)
-                res = requests.get(result_url, headers=headers, timeout=30)
-
-                if res.status_code != 200 or res.json().get("code") != 0:
-                    continue
-
-                data = res.json()["data"]
-                extract_results = data.get("extract_result", [])
-
-                if not extract_results:
-                    continue
-
-                result_item = extract_results[0]
-                state = result_item.get("state", "")
-
-                if state == "done":
-                    zip_url = result_item.get("full_zip_url", "")
-                    if not zip_url:
-                        print("[Resume] MinerU: 无 zip 下载链接")
-                        return ""
-
-                    print("[Resume] MinerU: 下载结果...")
-                    zip_resp = requests.get(zip_url, timeout=30)
-                    if zip_resp.status_code != 200:
-                        print(f"[Resume] MinerU 下载失败: {zip_resp.status_code}")
-                        return ""
-
-                    with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
-                        for name in zf.namelist():
-                            if name.endswith(".md"):
-                                text = zf.read(name).decode("utf-8", errors="ignore")
-                                print(f"[Resume] MinerU 解析成功: {len(text)} 字符")
-                                return text
-
-                    print("[Resume] MinerU: zip 中未找到 md 文件")
-                    return ""
-
-                elif state == "failed":
-                    print("[Resume] MinerU: 任务失败")
-                    return ""
-
-                elif attempt % 5 == 0:
-                    print(f"[Resume] MinerU: 状态={state}, 继续等待...")
-
-            print("[Resume] MinerU: 超时")
-            return ""
-
-        except Exception as e:
-            print(f"[Resume] MinerU 异常: {e}")
-            return ""
-
-    def _parse_pdf(self, content: bytes) -> str:
-        text = ""
-        # 方案1: pdfplumber
-        try:
-            import pdfplumber
-            with pdfplumber.open(io.BytesIO(content)) as pdf:
-                for page in pdf.pages:
-                    page_text = page.extract_text()
-                    if page_text:
-                        text += page_text + "\n"
-        except Exception as e:
-            print(f"[Resume] pdfplumber 失败: {e}")
-
-        # 方案2: PyPDF2
-        if not text.strip():
-            try:
-                from PyPDF2 import PdfReader
-                reader = PdfReader(io.BytesIO(content))
-                for page in reader.pages:
-                    t = page.extract_text()
-                    if t:
-                        text += t + "\n"
-            except Exception as e:
-                print(f"[Resume] PyPDF2 失败: {e}")
-
-        # 方案3: pymupdf (fitz)
-        if not text.strip():
-            try:
-                import fitz
-                doc = fitz.open(stream=content, filetype="pdf")
-                for page in doc:
-                    text += page.get_text() + "\n"
-                doc.close()
-            except Exception as e:
-                print(f"[Resume] pymupdf 失败: {e}")
-
-        return text.strip()
-
-    def _parse_docx(self, content: bytes) -> str:
-        try:
-            from docx import Document as DocxDoc
-            doc = DocxDoc(io.BytesIO(content))
-            return "\n".join(p.text for p in doc.paragraphs)
-        except Exception:
-            return content.decode("utf-8", errors="ignore")
+        """解析简历，返回纯文本；解析服务与是否回退都记在日志里。"""
+        result = parsers.parse_document(content, filename)
+        if result.fallback:
+            print(f"[Resume] 回退本地解析：{result.message}")
+        elif result.provider != "local":
+            print(f"[Resume] {result.message}（{len(result.text)} 字符）")
+        return result.text.strip()
 
 
 class ResumeExtractor:
@@ -674,7 +515,7 @@ class ResumeKnowledgeBase:
                 data = json.load(f)
         except Exception:
             return None
-        if data.get("model") != config.embedding_model:
+        if data.get("model") != llm_client.embedding_model_name():
             return None
         if [c.get("text") for c in data.get("chunks", [])] != [c.page_content for c in self._chunks]:
             return None
@@ -689,7 +530,7 @@ class ResumeKnowledgeBase:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(
                     {
-                        "model": config.embedding_model,
+                        "model": llm_client.embedding_model_name(),
                         "chunks": [
                             {"text": chunk.page_content, "metadata": chunk.metadata, "embedding": vec}
                             for chunk, vec in zip(self._chunks, vectors)
@@ -711,7 +552,7 @@ class ResumeKnowledgeBase:
 
         vectors = self._load_vector_cache()
         if vectors is None:
-            print(f"[RAG] 正在向量化 {len(self._chunks)} 个简历块 (model={config.embedding_model})...")
+            print(f"[RAG] 正在向量化 {len(self._chunks)} 个简历块 (model={llm_client.embedding_model_name()})...")
             vectors = llm_client.embed([c.page_content for c in self._chunks])
             if len(vectors) != len(self._chunks):
                 raise RuntimeError(f"向量数量不匹配: {len(vectors)} != {len(self._chunks)}")

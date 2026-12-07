@@ -1,3 +1,5 @@
+let _ssPreview=null;
+
 function openSmartSendModal(){
   document.getElementById('ssKeyword').value=document.getElementById('searchKeyword').value||'';
   document.getElementById('ssCity').value=document.getElementById('searchCity').value||'';
@@ -25,7 +27,7 @@ async function doSmartSendPreview(){
   const mode=ssMode();
   const modeLabel={fast:'快速',top5:'Top5 深度',all:'全部深度'}[mode];
   btn.disabled=true;btn.textContent='分析中...';
-  document.getElementById('ssStatus').innerHTML='<span style="color:var(--text-3);">\u23F3 '+modeLabel+'模式：搜索 + 按公司分组'+(mode!=='fast'?' + 打开公司页分析 HR':'')+'...</span>';
+  document.getElementById('ssStatus').innerHTML='<span style="color:var(--text-3);"><span class="ic-slot" data-icon="hourglass"></span>'+modeLabel+'模式：搜索 + 按公司分组'+(mode!=='fast'?' + 打开公司页分析 HR':'')+'...</span>';
   document.getElementById('ssBody').innerHTML='<div class="empty" style="text-align:center;padding:40px 0;color:var(--text-3);">分析中'+(mode!=='fast'?'（深度模式较慢，请稍候）':'')+'...</div>';
   document.getElementById('ssFooter').style.display='none';
   try{
@@ -33,21 +35,19 @@ async function doSmartSendPreview(){
     // 透传搜索区域的过滤条件
     const ds=getMultiSelectValues('searchDistrict');
     if(ds&&ds.length)p.set('districts',ds.join(','));
-    const sizeMulti=getMultiSelectValues('searchScaleMulti');
-    const scaleSingle=document.getElementById('searchScale').value||'';
-    const cs=sizeMulti&&sizeMulti.length?sizeMulti.join(','):(scaleSingle||'');
-    if(cs)p.set('company_size',cs);
+    const scales=getMultiSelectValues('searchScale');
+    if(scales&&scales.length)p.set('company_size',scales.join(','));
     const r=await fetch('/api/companies/preview?'+p.toString());
     const d=await r.json();_ssPreview=d;
     if(!d.ok){
-      document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);">\u274C '+esc(d.message||'失败')+'</span>';
+      document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);"><span class="ic-slot" data-icon="circle-x"></span>'+esc(d.message||'失败')+'</span>';
       document.getElementById('ssBody').innerHTML='<div class="empty" style="padding:40px 0;">无结果</div>';
       return;
     }
-    document.getElementById('ssStatus').innerHTML='<span style="color:var(--green);">\u2705 '+d.total_jobs+' 个岗位 \u00B7 '+d.total_companies+' 家公司</span>';
+    document.getElementById('ssStatus').innerHTML='<span style="color:var(--green);"><span class="ic-slot" data-icon="circle-check"></span>'+d.total_jobs+' 个岗位 \u00B7 '+d.total_companies+' 家公司</span>';
     renderSmartSendPreview(d);
     document.getElementById('ssFooter').style.display='flex';
-  }catch(e){document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);">\u274C '+esc(e.message)+'</span>';}
+  }catch(e){document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);"><span class="ic-slot" data-icon="circle-x"></span>'+esc(e.message)+'</span>';}
   finally{btn.disabled=false;btn.textContent='预览';}
 }
 
@@ -75,7 +75,7 @@ function renderSmartSendPreview(d){
       +(c.already_applied?'<span style="font-size:10px;color:var(--red);background:rgba(239,68,68,.1);padding:1px 6px;border-radius:4px;">已投过</span>':'')
       +'</div>';
     if(top){
-      html+='<div style="font-size:12px;margin-top:3px;color:var(--text-2);">\uD83C\uDFC6 '+esc(top.name)+' \u00B7 <span style="color:var(--text-3);">'+esc(top.title)+'</span></div>';
+      html+='<div style="font-size:12px;margin-top:3px;color:var(--text-2);"><span class="ic-slot" data-icon="trophy"></span>'+esc(top.name)+' \u00B7 <span style="color:var(--text-3);">'+esc(top.title)+'</span></div>';
     }else if(c.deep_analyzed){
       html+='<div style="font-size:11px;margin-top:3px;color:var(--text-3);">（已分析，未识别到 HR 头衔）</div>';
     }else{
@@ -102,7 +102,7 @@ function toggleAllSS(checked){document.querySelectorAll('.ss-chk:not(:disabled)'
 function updateSSBtn(){
   const n=document.querySelectorAll('.ss-chk:checked:not(:disabled)').length;
   const btn=document.getElementById('ssConfirmBtn');
-  if(btn)btn.textContent='\uD83C\uDFAF \u6279\u91CF\u6295\u9012 ('+n+' \u5BB6)';
+  if(btn)btn.innerHTML='<span data-icon="target"></span>\u6279\u91CF\u6295\u9012 ('+n+' \u5BB6)';
   const footer=document.getElementById('ssFooter');
   if(footer)footer.style.display=n>0?'flex':'none';
 }
@@ -127,17 +127,17 @@ async function doSmartSendConfirm(){
     const r=await fetch('/api/companies/smart-send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targets,confirm:true})});
     const d=await r.json();
     if(d.success||d.applied>0){
-      document.getElementById('ssStatus').innerHTML='<span style="color:var(--green);">\u2705 '+esc(d.message)+'</span>';
-      toast('\uD83C\uDFAF '+d.message,'success');
+      document.getElementById('ssStatus').innerHTML='<span style="color:var(--green);"><span class="ic-slot" data-icon="circle-check"></span>'+esc(d.message)+'</span>';
+      toast(d.message,'success');
       renderSmartSendResults(d);
       if(typeof refreshStatus==='function')refreshStatus();
       if(typeof loadJobs==='function')loadJobs();
       if(typeof loadApplications==='function')loadApplications();
     }else{
-      document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);">\u274C '+esc(d.message||'失败')+'</span>';
+      document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);"><span class="ic-slot" data-icon="circle-x"></span>'+esc(d.message||'失败')+'</span>';
       toast(d.message||'失败','error');
     }
-  }catch(e){document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);">\u274C 请求失败</span>';toast('请求失败','error');}
+  }catch(e){document.getElementById('ssStatus').innerHTML='<span style="color:var(--red);"><span class="ic-slot" data-icon="circle-x"></span>请求失败</span>';toast('请求失败','error');}
   finally{btn.disabled=false;updateSSBtn();}
 }
 
@@ -145,7 +145,7 @@ function renderSmartSendResults(d){
   const body=document.getElementById('ssBody');
   const results=d.results||[];
   let html='<div style="text-align:center;padding:14px 0 18px;">'
-    +'<div style="font-size:36px;">\uD83C\uDFAF</div>'
+    +'<div style="font-size:36px;line-height:1;"><span data-icon="target"></span></div>'
     +'<div style="font-size:16px;font-weight:700;margin-top:6px;">投递完成</div>'
     +'<div style="font-size:13px;color:var(--text-2);margin-top:4px;">'+d.applied+' 成功 \u00B7 '+d.skipped+' 跳过 \u00B7 共 '+d.total+' 家</div>'
     +'<div style="font-size:11px;color:var(--text-3);margin-top:8px;">已发招呼语 \u00B7 会话已建立 \u00B7 可到「聊天」Tab 查看 HR 回复</div>'
@@ -154,10 +154,10 @@ function renderSmartSendResults(d){
   results.forEach(function(rr){
     const ok=rr.status==='success';
     const skip=rr.status==='skipped';
-    const icon=ok?'\u2705':(skip?'\u23ED\uFE0F':'\u274C');
+    const icon=ok?'circle-check':(skip?'skip-forward':'circle-x');
     const color=ok?'var(--green)':(skip?'var(--text-3)':'var(--red)');
     html+='<div class="ss-res-row" style="background:var(--bg-1);">'
-      +'<span>'+icon+'</span>'
+      +'<span data-icon="'+icon+'"></span>'
       +'<span style="flex:1;color:'+color+';">'+esc(rr.company||'')+'</span>'
       +(rr.job_title?'<span style="font-size:11px;color:var(--text-3);">'+esc(rr.job_title)+'</span>':'')
       +(rr.hr_name?'<span style="font-size:11px;color:var(--text-2);">'+esc(rr.hr_name)+'</span>':'')

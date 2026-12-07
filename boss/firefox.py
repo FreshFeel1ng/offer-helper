@@ -598,6 +598,32 @@ def salary_ok(text):
     return 15 <= low and high <= 35
 
 
+# 招聘页筛选项 → BOSS 请求字段（joblist.json 表单与 web 落地页 URL 同名）
+#   salary 402~407 / experience 102~108 / degree 202~209 / jobType 1|2 / stage 801~808
+JOB_FILTER_FIELDS = ("salary", "experience", "degree", "jobType", "stage")
+
+_JOB_FILTER_ALIASES = {"job_type": "jobType", "jobtype": "jobType", "type": "jobType"}
+
+
+def normalize_job_filters(filters=None):
+    """把「薪资/经验/学历/类型/融资阶段」规整成 {BOSS 字段名: 逗号串}。
+
+    只保留数字编码（402 / 104 / 203 / 1 / 801 …），逗号串表示多选，其余一律丢弃：
+    BOSS 的参数是纯编码，把自由文本拼进去只会被判非法参数。空 dict 表示不过滤。
+    """
+    if not filters:
+        return {}
+    out = {}
+    for key, val in dict(filters).items():
+        field = _JOB_FILTER_ALIASES.get(str(key), str(key))
+        if field not in JOB_FILTER_FIELDS:
+            continue
+        codes = [c.strip() for c in str(val or "").split(",") if c.strip().isdigit()]
+        if codes:
+            out[field] = ",".join(codes)
+    return out
+
+
 def pause(a=1.0, b=3.0):
     time.sleep(random.uniform(a, b))
 
@@ -624,34 +650,45 @@ class BossScraper:
         self.page = None
 
     def start(self):
+        """启动持久化浏览器。
+
+        sync_playwright() 的 dispatcher 会在这个线程里留下一个运行中的事件循环，
+        所以**启动失败也必须把 playwright 关掉**（close）：否则同一线程里下一次
+        start() 会被 Playwright 判定成「Sync API inside the asyncio loop」，
+        在进程重启前再也起不来浏览器 —— 典型场景就是忘了先 playwright install。
+        """
         self._pw = sync_playwright().start()
-        PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-        kw = {
-            "headless": self.headless,
-            "viewport": {"width": 1280, "height": 800},
-            "locale": "zh-CN",
-            "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
-        }
-        self._ctx = self._pw.firefox.launch_persistent_context(str(PROFILE_DIR), **kw)
-        self._br = None
+        try:
+            PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+            kw = {
+                "headless": self.headless,
+                "viewport": {"width": 1280, "height": 800},
+                "locale": "zh-CN",
+                "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
+            }
+            self._ctx = self._pw.firefox.launch_persistent_context(str(PROFILE_DIR), **kw)
+            self._br = None
 
-        # 持久化 profile 自动管理 cookies，不额外 add_cookies 避免冲突
-        if STATE_FILE.exists():
-            try:
-                state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-                cookies = state.get("cookies") or []
-                if cookies:
-                    for c in cookies:
-                        try:
-                            self._ctx.add_cookies([c])
-                        except Exception:
-                            pass
-            except Exception:
-                pass
+            # 持久化 profile 自动管理 cookies，不额外 add_cookies 避免冲突
+            if STATE_FILE.exists():
+                try:
+                    state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+                    cookies = state.get("cookies") or []
+                    if cookies:
+                        for c in cookies:
+                            try:
+                                self._ctx.add_cookies([c])
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
 
-        self._ctx.add_init_script(ANTI_DETECT)
-        self.page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
-        self.page.set_default_timeout(30000)
+            self._ctx.add_init_script(ANTI_DETECT)
+            self.page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
+            self.page.set_default_timeout(30000)
+        except Exception:
+            self.close()
+            raise
 
     def close(self):
         if self._ctx:
@@ -660,9 +697,17 @@ class BossScraper:
             except Exception:
                 pass
         elif self._br:
-            self._br.close()
+            try:
+                self._br.close()
+            except Exception:
+                pass
         if self._pw:
-            self._pw.stop()
+            try:
+                self._pw.stop()
+            except Exception:
+                pass
+        self._pw = self._br = self._ctx = None
+        self.page = None
 
     def _save_state(self):
         """持久化浏览器 cookie / localStorage 到文件，防止关窗丢失登录态。"""
@@ -820,7 +865,9 @@ class BossScraper:
 
     # ── 搜索列表页 ──
 
-    def search(self, keyword, city_code="100010000", districts=None, district="", company_size=None, areas=None):
+    def search(
+        self, keyword, city_code="100010000", districts=None, district="", company_size=None, areas=None, filters=None
+    ):
         """搜索关键词，返回岗位列表。
 
         参数：
@@ -831,17 +878,20 @@ class BossScraper:
             拼成 multiAreaDistrict=张店区&multiAreaDistrict=临淄区
             （BOSS 用重复参数表示多区域，值是区名本身）。
           - district: 单区字符串（兼容旧接口）。如果同时传了 districts，则忽略。
-          - district: 单区字符串（兼容旧接口）。如果同时传了 districts，则忽略。
           - company_size: 公司规模过滤。可传：
               * None / "" / []：不拼 scale
               * str（"20-99人" 或 "302"）：单值
               * List[str] / tuple：多值（拼为 scale=301,302,...）
             中文人名按本地映射查 code，未识别则跳过该条。
+          - filters: 招聘页筛选项 {salary/experience/degree/job_type/stage: 编码}，
+            支持列表或逗号串多选；经 normalize_job_filters 规整后同时进
+            joblist.json 表单和落地页 URL，空值表示不筛。
 
         BOSS URL 实际过滤参数（参考真实请求）：
           city=101280100
           multiBusinessDistrict=440118&multiBusinessDistrict=440113 (可重复, 多区用 & 重复参数)
           scale=302,301,303,304,305,306 (多值逗号分隔)
+          salary=405&experience=104&degree=203&jobType=1&stage=801
         """
         scale_name_to_code = {
             "0-20人": "301",
@@ -903,6 +953,10 @@ class BossScraper:
         params = [f"query={quote_plus(keyword)}", f"city={city_code}"]
         if scale_codes:
             params.append(f"scale={','.join(scale_codes)}")
+        job_filters = normalize_job_filters(filters)
+        for field in JOB_FILTER_FIELDS:
+            if field in job_filters:
+                params.append(f"{field}={quote_plus(job_filters[field])}")
         for dc in district_codes:
             params.append(f"multiBusinessDistrict={dc}")
 
@@ -947,7 +1001,13 @@ class BossScraper:
 
         # 优先：列表 XHR 拉取 + 详情 XHR 补全（拿 JD/真实 HR 名/可投递权限）
         xhr_jobs = self._fetch_jobs_via_xhr(
-            keyword, city_code, district_codes, scale_codes, max_pages=1, area_names=area_inputs
+            keyword,
+            city_code,
+            district_codes,
+            scale_codes,
+            max_pages=1,
+            area_names=area_inputs,
+            filters=job_filters,
         )
         if xhr_jobs:
             # 收集本次结果中的工作区域到缓存,供 UI 下次使用
@@ -1267,15 +1327,20 @@ class BossScraper:
         scale_codes: list,
         max_pages: int = 1,
         area_names: list = None,
+        filters: dict = None,
     ) -> list:
         """通过 BOSS XHR 抓取岗位列表 + 详情。
 
         列表接口：POST /wapi/zpgeek/search/joblist.json
         详情接口：GET  /wapi/zpgeek/job/detail.json?securityId=...&lid=...
 
+        filters 是 normalize_job_filters() 的产物（salary/experience/degree/
+        jobType/stage），直接覆盖表单里的同名字段。
+
         抓取失败（zp_token 缺失、接口非 0、网络错误等）一律返回空 list，
         调用方回退到 DOM 抓取。
         """
+        filters = normalize_job_filters(filters)  # 幂等：只留 5 个字段的数字编码
         try:
 
             all_jobs: list = []
@@ -1299,6 +1364,8 @@ class BossScraper:
                 }
                 if scale_codes:
                     form["scale"] = ",".join(str(s) for s in scale_codes)
+                if filters:
+                    form.update(filters)
 
                 # multiBusinessDistrict 需要在 URL querystring 中重复出现
                 import urllib.parse as _urlparse

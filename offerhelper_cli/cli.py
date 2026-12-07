@@ -40,10 +40,7 @@ def schema_cmd():
 @click.option("--count", type=int, default=60, help="返回条数上限")
 def search_cmd(keyword, city, welfare, count):
     """搜索BOSS直聘岗位。"""
-    payload = {"keyword": keyword, "city": city or "", "limit": count}
-    if welfare:
-        payload["welfare"] = welfare
-    resp = client.search(keyword, city, count)
+    resp = client.search(keyword, city, count, welfare=welfare)
     result = output.ok_or_fail(resp, "search")
     output.emit(result)
 

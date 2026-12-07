@@ -7,13 +7,14 @@ __pycache__/
 reports/
 .claude/
 .idea/
-.boss_profile/
 .pytest_cache/
 .ruff_cache/
+.venv/
 boss_data.db
 *.bak
 *.db-shm
 *.db-wal
+uv.lock
 
 # Runtime artifacts
 *.log
@@ -35,3 +36,12 @@ id_ecdsa*
 *.pfx
 secrets/
 .credentials/
+
+# Electron 外壳
+desktop/node_modules/
+desktop/dist/
+desktop/out/
+desktop/.electron/
+
+# 调试截图 / 临时脚本产物
+_shots/

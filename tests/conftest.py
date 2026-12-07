@@ -27,7 +27,14 @@ _TEST_DB = Path(tempfile.mkdtemp(prefix="offer_helper_test_")) / "boss_state.db"
 os.environ["BOSS_DB_PATH"] = str(_TEST_DB)
 
 # 测试不吃开发者本机的外网 Key / 地址
-for _key in ("SILICONFLOW_API_KEY", "SILICONFLOW_BASE_URL", "DEEPSEEK_API_KEY"):
+for _key in (
+    "SILICONFLOW_API_KEY",
+    "SILICONFLOW_BASE_URL",
+    "DEEPSEEK_API_KEY",
+    "MINERU_API_TOKEN",
+    "UNSTRUCTURED_API_KEY",
+    "LLAMA_CLOUD_API_KEY",
+):
     os.environ.pop(_key, None)
 
 

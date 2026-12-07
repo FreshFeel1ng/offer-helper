@@ -133,3 +133,104 @@ def test_legacy_siliconflow_key_migrates_through_api(client):
     # 迁进提供商之后旧键清空，设置页不再显示「已配置」
     settings = client.get("/api/settings").json()["settings"]
     assert settings["siliconflow_api_key_configured"] == "false"
+
+
+# ══════════════════════════════════════
+#  批量投递：搜索页「一键投递 / 翻5页」+ 投递记录「一键投递待投递」
+#  这些用例替换掉 automation 与 _run_pw，不碰 Playwright，也不真的投递。
+# ══════════════════════════════════════
+
+
+def _fake_automation(monkeypatch, app_module, **handlers):
+    """构造一个假 automation：page 非 None，各个方法记录调用参数。"""
+    calls = {}
+
+    class FakeAutomation:
+        page = object()
+
+        def search(self, *args, **kwargs):
+            calls["search"] = args
+            return list(handlers.get("search_jobs", []))
+
+        def apply_batch(self, urls, greeting=None):
+            calls["apply_batch"] = list(urls)
+            return [{"success": True, "message": "ok"} for _ in urls]
+
+    async def fake_run_pw(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(app_module, "automation", FakeAutomation())
+    monkeypatch.setattr(app_module, "_run_pw", fake_run_pw)
+    monkeypatch.setattr(app_module, "_resolve_city_code", lambda city: "101280100")
+    return calls
+
+
+def test_search_passes_pages_to_automation(client, monkeypatch):
+    from boss import app as app_module
+
+    calls = _fake_automation(monkeypatch, app_module)
+
+    resp = client.post("/api/jobs/search", json={"keyword": "python", "pages": 5})
+
+    assert resp.status_code == 200
+    assert resp.json()["jobs_found"] == 0
+    # 最后一个位置参数 = 抓取页数（「翻5页」走的就是这条）
+    assert calls["search"][-1] == 5
+
+
+def test_search_clamps_page_count(client, monkeypatch):
+    from boss import app as app_module
+
+    calls = _fake_automation(monkeypatch, app_module)
+
+    client.post("/api/jobs/search", json={"keyword": "python", "pages": 99})
+    assert calls["search"][-1] == 10  # 上限 10 页，别被前端传个 999 拉爆
+
+    client.post("/api/jobs/search", json={"keyword": "python"})
+    assert calls["search"][-1] == 1  # 默认只抓一页
+
+
+def test_apply_batch_trims_to_daily_remaining(client, monkeypatch):
+    from boss import app as app_module
+
+    calls = _fake_automation(monkeypatch, app_module)
+    monkeypatch.setattr(app_module, "get_today_application_count", lambda: 13)
+    monkeypatch.setattr(
+        app_module, "get_setting", lambda key, default="": "15" if key == "daily_apply_limit" else default
+    )
+
+    resp = client.post("/api/jobs/apply-batch", json={"job_urls": ["u1", "u2", "u3", "u4", "u5"]})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    # 今日还剩 2 条，只投前两个，剩下 3 个标记为超额度跳过
+    assert calls["apply_batch"] == ["u1", "u2"]
+    assert body["submitted"] == 2
+    assert body["skipped_by_limit"] == 3
+    assert len(body["results"]) == 2
+
+
+def test_apply_batch_rejects_when_daily_limit_reached(client, monkeypatch):
+    from boss import app as app_module
+
+    calls = _fake_automation(monkeypatch, app_module)
+    monkeypatch.setattr(app_module, "get_today_application_count", lambda: 15)
+    monkeypatch.setattr(
+        app_module, "get_setting", lambda key, default="": "15" if key == "daily_apply_limit" else default
+    )
+
+    resp = client.post("/api/jobs/apply-batch", json={"job_urls": ["u1"]})
+
+    assert resp.status_code == 429
+    assert "上限" in resp.json()["detail"]
+    assert "apply_batch" not in calls  # 额度用完时一条都不该投
+
+
+def test_apply_batch_rejects_empty_urls(client, monkeypatch):
+    from boss import app as app_module
+
+    _fake_automation(monkeypatch, app_module)
+
+    resp = client.post("/api/jobs/apply-batch", json={"job_urls": ["  ", ""]})
+
+    assert resp.status_code == 400

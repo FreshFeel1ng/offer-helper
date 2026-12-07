@@ -1592,6 +1592,25 @@ td a:hover{color:var(--accent)}
 .spinner-lg{width:28px;height:28px;border-width:3px}
 @keyframes spin{to{transform:rotate(360deg)}}
 #searchStatus,#applyProgress{font-size:13px;line-height:1.6;color:var(--text-2)}
+/* 批量投递结果条：搜索页 / 投递记录页共用 */
+.batch-report{
+  margin-top:10px;
+  padding:10px 14px;
+  border:1px solid var(--border);
+  border-left:3px solid var(--accent);
+  border-radius:10px;
+  background:var(--bg-card);
+  font-size:13px;
+  line-height:20px;
+  color:var(--text-2);
+}
+.batch-report.ok{border-left-color:var(--green);background:var(--green-soft)}
+.batch-report.warn{border-left-color:var(--warn);background:var(--orange-soft)}
+.batch-report.info{border-left-color:var(--accent);background:var(--accent-soft-2)}
+.batch-report strong{display:block;font-weight:600;color:var(--text);margin-bottom:2px}
+.batch-report-detail{color:var(--text-2)}
+.batch-report-detail b{color:var(--green);font-weight:600}
+.batch-report-sub{margin-top:2px;font-size:12px;color:var(--text-3)}
 /* ============ Modal ============ */
 .analyze-modal-overlay{
   position:fixed;

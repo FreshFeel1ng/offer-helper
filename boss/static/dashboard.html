@@ -62,8 +62,8 @@
           <div class="search-actions">
             <button class="btn btn-primary" id="btnSearch" onclick="doSearch()"><span data-icon="search"></span>搜索</button>
             <button class="btn btn-success" onclick="batchSearch()">批量搜索</button>
-            <button class="btn btn-primary" onclick="batchApplyAll(1)">一键投递</button>
-            <button class="btn btn-ghost btn-sm" onclick="batchApplyAll(5)" title="多页扫描+跳过已发公司+跳过HR不活跃">翻5页 ▸</button>
+            <button class="btn btn-primary" id="btnApplyAll" onclick="batchApplyAll(1, this)">一键投递</button>
+            <button class="btn btn-ghost btn-sm" id="btnApplyPages" onclick="batchApplyAll(5, this)" title="搜索 5 页 + 公司去重 + 跳过 HR 不活跃">翻5页 ▸</button>
             <button class="btn btn-warning" id="btnSmartSend" onclick="openSmartSendModal()" title="按公司聚合+挑最高职级HR+批量投递"><span data-icon="target"></span>智能投递</button>
           </div>
         </div>
@@ -185,7 +185,7 @@
           <button class="btn btn-sm" onclick="loadApplications('applied')">已投递</button>
           <button class="btn btn-sm" onclick="loadApplications('replied')">已回复</button>
           <button class="btn btn-sm" onclick="loadShortlists()">收藏</button>
-          <button class="btn btn-sm btn-primary" onclick="batchApplyPending()" style="margin-left:auto;">一键投递待投递</button>
+          <button class="btn btn-sm btn-primary" id="btnApplyPending" onclick="batchApplyPending(this)" style="margin-left:auto;">一键投递待投递</button>
         </div>
         <div id="applyProgress"></div>
         <div class="table-wrap">

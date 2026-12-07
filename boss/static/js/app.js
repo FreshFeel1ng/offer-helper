@@ -44,7 +44,17 @@ function connectWS() {
   if (_ws) _ws.close();
   _ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   _ws.onmessage = function(e) {
-    try { var d = JSON.parse(e.data); if (d.type === 'connected') { _statusData = d.status; renderStatus(); } } catch(ex) {}
+    try {
+      var d = JSON.parse(e.data);
+      if (d.type === 'connected') { _statusData = d.status; renderStatus(); }
+      // 投递类事件：刷新统计；投递记录页开着就顺手刷新列表
+      if (d.type === 'batch_complete' || d.type === 'scan_apply_complete' || d.type === 'apply_complete') {
+        getStatus();
+        getStats();
+        var appTab = document.getElementById('tab-applications');
+        if (appTab && appTab.style.display !== 'none') loadApplications();
+      }
+    } catch(ex) {}
   };
   _ws.onclose = function() { setTimeout(connectWS, 3000); };
 }
@@ -69,7 +79,8 @@ function renderStats() {
   var el = document.getElementById('statToday'); if (el) el.textContent = (s.today || s.today_applications || 0);
   el = document.getElementById('statPending'); if (el) el.textContent = s.pending || 0;
   el = document.getElementById('statReplied'); if (el) el.textContent = s.replied || 0;
-  el = document.getElementById('statLimit'); if (el) el.textContent = s.limit || 0;
+  // 每日上限在设置表里，/api/stats 不带；批量投递前 dailyBudget() 会补上真实值，这里别覆盖成 0
+  el = document.getElementById('statLimit'); if (el && s.limit) el.textContent = s.limit;
 }
 
 function renderJobs() {
@@ -128,8 +139,8 @@ async function toggleAutoReply() {
 }
 
 async function doSearch() {
-  var kw = document.getElementById('searchKeyword'), city = document.getElementById('searchCity');
-  if (!kw || !kw.value.trim()) { alert('请输入搜索关键词'); return; }
+  var payload = buildSearchPayload();
+  if (!payload) return;
 
   // 检查浏览器状态
   try {
@@ -137,20 +148,6 @@ async function doSearch() {
     if (!sd.browser_running) { alert('请先点击「启动浏览器」'); return; }
   } catch(e) {}
 
-  var kwVal = kw.value.trim();
-  var cityVal = city ? city.value.trim() : '';
-  // 区/商圈、公司规模是多选组件，值分别是区 code 和规模 code
-  var payload = { keyword: kwVal, city: cityVal, limit: 30 };
-  var districts = getMultiSelectValues('searchDistrict');
-  if (districts.length) payload.districts = districts;
-  var scales = getMultiSelectValues('searchScale');
-  if (scales.length) payload.company_size = scales;
-  // 薪资/经验/学历/类型/融资阶段：BOSS 招聘页的筛选编码，带上才真正参与搜索
-  [['searchSalary', 'salary'], ['searchExperience', 'experience'], ['searchDegree', 'degree'],
-   ['searchJobType', 'job_type'], ['searchStage', 'stage']].forEach(function (pair) {
-    var el = document.getElementById(pair[0]);
-    if (el && el.value) payload[pair[1]] = el.value;
-  });
   var btn = document.getElementById('btnSearch');
   if (btn) { btn.disabled = true; btn.textContent = '搜索中...'; }
   try {
@@ -178,6 +175,31 @@ async function doSearch() {
   if (btn) { btn.disabled = false; btn.textContent = '搜索'; }
 }
 function batchSearch() { doSearch(); }
+
+// 搜索表单 → /api/jobs/search 请求体；「一键投递 / 翻5页」复用同一份筛选条件
+function buildSearchPayload(extra) {
+  var kw = document.getElementById('searchKeyword');
+  if (!kw || !kw.value.trim()) { alert('请输入搜索关键词'); return null; }
+  var cityEl = document.getElementById('searchCity');
+  var payload = { keyword: kw.value.trim(), city: cityEl ? cityEl.value.trim() : '', limit: 30 };
+  // 区/商圈、公司规模是多选组件，值分别是区 code 和规模 code
+  var districts = getMultiSelectValues('searchDistrict');
+  if (districts.length) payload.districts = districts;
+  var scales = getMultiSelectValues('searchScale');
+  if (scales.length) payload.company_size = scales;
+  var welfare = document.getElementById('searchWelfare');
+  if (welfare && welfare.value.trim()) payload.welfare = welfare.value.trim();
+  // 薪资/经验/学历/类型/融资阶段：BOSS 招聘页的筛选编码，带上才真正参与搜索
+  [['searchSalary', 'salary'], ['searchExperience', 'experience'], ['searchDegree', 'degree'],
+   ['searchJobType', 'job_type'], ['searchStage', 'stage']].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (el && el.value) payload[pair[1]] = el.value;
+  });
+  if (extra) {
+    Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
+  }
+  return payload;
+}
 
 // ── Settings ──
 async function loadSettings() {
@@ -257,8 +279,242 @@ function toast(msg) { console.log('[BOSS]', msg); }
 function loadReviewDashboard() {}
 function loadKbStats() {}
 function loadShortlists() {}
-function batchApplyPending() { toast('请先搜索岗位后调用投递 API'); }
-function batchApplyAll() { batchApplyPending(); }
+
+// ── 批量投递：搜索页「一键投递 / 翻5页」+ 投递记录「一键投递待投递」 ──
+// 三者最终都落到真实接口：/api/jobs/search（可多页）→ 过滤 → /api/jobs/apply-batch。
+
+function setBtnBusy(btn, text) {
+  if (!btn) return;
+  if (text) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = text;
+  } else {
+    if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    btn.disabled = false;
+  }
+}
+
+// 搜索页上的两个开关 + 跳过天数
+function applyFilterOptions() {
+  var dedupEl = document.getElementById('chkDedupCompany');
+  var inactiveEl = document.getElementById('chkFilterInactiveHr');
+  var daysEl = document.getElementById('inactiveDays');
+  return {
+    dedup: dedupEl ? dedupEl.checked : true,
+    filterInactive: inactiveEl ? inactiveEl.checked : true,
+    inactiveDays: parseInt(daysEl ? daysEl.value : '7', 10) || 7
+  };
+}
+
+// 从岗位列表里挑出真正要投的 URL，并统计被跳过的原因
+function pickApplyTargets(jobs, opt) {
+  var skipped = { applied: 0, dup: 0, inactive: 0, bad: 0 };
+  var seen = {};
+  var urls = [];
+  (jobs || []).forEach(function (j) {
+    if (!j) return;
+    var url = j.job_url || j.url || '';
+    if (!url || j.status === 'missing_url') { skipped.bad += 1; return; }
+    if (j.status && j.status !== 'pending') { skipped.applied += 1; return; }
+    if (opt.dedup && j.company_already_applied) { skipped.applied += 1; return; }
+    if (opt.dedup) {
+      var key = String(j.company_id || j.company || '').trim().toLowerCase();
+      if (key) {
+        if (seen[key]) { skipped.dup += 1; return; }
+        seen[key] = true;
+      }
+    }
+    if (opt.filterInactive) {
+      var days = Number(j.hr_active_days);
+      if (isFinite(days) && days > opt.inactiveDays) { skipped.inactive += 1; return; }
+    }
+    urls.push(url);
+  });
+  return { urls: urls, skipped: skipped };
+}
+
+function skipSummary(skipped) {
+  if (!skipped) return '';
+  var parts = [];
+  if (skipped.applied) parts.push('已投递/已沟通 ' + skipped.applied);
+  if (skipped.dup) parts.push('同公司重复 ' + skipped.dup);
+  if (skipped.inactive) parts.push('HR 不活跃 ' + skipped.inactive);
+  if (skipped.bad) parts.push('缺链接 ' + skipped.bad);
+  return parts.length ? '跳过：' + parts.join(' / ') : '';
+}
+
+function showBatchReport(hostId, title, detailHtml, tone) {
+  var el = document.getElementById(hostId);
+  if (!el) return;
+  el.innerHTML = '<div class="batch-report' + (tone ? ' ' + tone : '') + '">' +
+    '<strong>' + esc(title) + '</strong>' +
+    (detailHtml ? '<div class="batch-report-detail">' + detailHtml + '</div>' : '') +
+    '</div>';
+}
+
+async function ensureBrowserRunning() {
+  try {
+    var r = await fetch('/api/status');
+    var d = await r.json();
+    if (!d.browser_running) { alert('请先点击「启动浏览器」并扫码登录'); return false; }
+    return true;
+  } catch (e) {
+    alert('无法连接服务: ' + e.message);
+    return false;
+  }
+}
+
+async function dailyBudget() {
+  var today = 0, limit = 15;
+  try {
+    var s = await (await fetch('/api/stats')).json();
+    today = Number(s.today_applications || 0);
+  } catch (e) {}
+  try {
+    var st = await (await fetch('/api/settings')).json();
+    var v = parseInt((st.settings || {}).daily_apply_limit, 10);
+    if (v > 0) limit = v;
+  } catch (e) {}
+  var el = document.getElementById('statLimit');
+  if (el) el.textContent = limit;
+  return { today: today, limit: limit };
+}
+
+// 真正执行批量投递：确认 → POST /api/jobs/apply-batch → 汇总结果
+async function executeBatch(urls, skipped, btn, hostId) {
+  var budget = await dailyBudget();
+  var remaining = Math.max(0, budget.limit - budget.today);
+  var willApply = Math.min(urls.length, remaining);
+  if (willApply <= 0) {
+    showBatchReport(hostId, '今日投递额度已用完',
+      '今日已投 ' + budget.today + '/' + budget.limit + ' 条，明天再试或到设置页调高每日上限。', 'warn');
+    return null;
+  }
+  var lines = [
+    '准备投递 ' + willApply + ' 个岗位' +
+      (willApply < urls.length ? '（超出今日剩余额度的 ' + (urls.length - willApply) + ' 个会自动跳过）' : ''),
+    '今日已投 ' + budget.today + '/' + budget.limit + ' 条'
+  ];
+  var skipText = skipSummary(skipped);
+  if (skipText) lines.push(skipText);
+  lines.push('投递间隔 30-90 秒，过程中请不要关闭页面。继续？');
+  if (!confirm(lines.join('\n'))) return null;
+
+  setBtnBusy(btn, '投递中（' + willApply + ' 条）…');
+  showBatchReport(hostId, '正在投递…', '共 ' + willApply + ' 条，页面保持打开即可。', 'info');
+  try {
+    var r = await fetch('/api/jobs/apply-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_urls: urls })
+    });
+    if (!r.ok) {
+      var ed = await r.json().catch(function () { return { detail: 'HTTP ' + r.status }; });
+      throw new Error(ed.detail || ('HTTP ' + r.status));
+    }
+    var d = await r.json();
+    var results = d.results || [];
+    var ok = results.filter(function (x) { return x && x.success; }).length;
+    var failed = results.length - ok;
+    var limitSkipped = d.skipped_by_limit || 0;
+    var reasons = {};
+    results.forEach(function (x) {
+      if (x && !x.success) {
+        var msg = String(x.message || '未知原因').slice(0, 40);
+        reasons[msg] = (reasons[msg] || 0) + 1;
+      }
+    });
+    var detail = '提交 ' + (d.submitted || results.length) + ' · 成功 <b>' + ok + '</b> · 失败 ' + failed +
+      (limitSkipped ? ' · 超出额度跳过 ' + limitSkipped : '');
+    var reasonText = Object.keys(reasons).map(function (k) { return esc(k) + ' ×' + reasons[k]; }).join('；');
+    if (reasonText) detail += '<div class="batch-report-sub">' + reasonText + '</div>';
+    showBatchReport(hostId, failed ? '批量投递完成（有失败）' : '批量投递完成', detail, failed ? 'warn' : 'ok');
+    return { success: ok, failed: failed };
+  } catch (err) {
+    showBatchReport(hostId, '批量投递失败', esc(err.message), 'warn');
+    return null;
+  } finally {
+    setBtnBusy(btn, '');
+    loadApplications();
+    getStats();
+    getStatus();
+  }
+}
+
+// 搜索页「一键投递」(pages=1) /「翻5页」(pages=5)：搜索 → 过滤 → 批量投递
+async function batchApplyAll(pages, btn) {
+  pages = Math.max(1, Math.min(5, parseInt(pages, 10) || 1));
+  var payload = buildSearchPayload({ pages: pages, limit: 200 });
+  if (!payload) return;
+  if (!(await ensureBrowserRunning())) return;
+
+  setBtnBusy(btn, pages > 1 ? '搜索 ' + pages + ' 页…' : '搜索中…');
+  showBatchReport('searchStatus', '正在搜索' + (pages > 1 ? ' ' + pages + ' 页' : ''),
+    '关键词：' + esc(payload.keyword) + (payload.city ? ' · ' + esc(payload.city) : ' · 全国'), 'info');
+  var d = null;
+  try {
+    var r = await fetch('/api/jobs/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!r.ok) {
+      var ed = await r.json().catch(function () { return { detail: 'HTTP ' + r.status }; });
+      throw new Error(ed.detail || ('HTTP ' + r.status));
+    }
+    d = await r.json();
+  } catch (err) {
+    showBatchReport('searchStatus', '搜索失败', esc(err.message), 'warn');
+    setBtnBusy(btn, '');
+    return;
+  }
+  setBtnBusy(btn, '');
+
+  var jobs = d.jobs || [];
+  if (!jobs.length) {
+    showBatchReport('searchStatus', '没有搜到岗位', '换个关键词或放宽筛选条件再试。', 'warn');
+    return;
+  }
+  var picked = pickApplyTargets(jobs, applyFilterOptions());
+  if (!picked.urls.length) {
+    showBatchReport('searchStatus', '没有可投递的岗位',
+      '搜索到 ' + jobs.length + ' 个；' + esc(skipSummary(picked.skipped) || '全部被过滤掉了。'), 'warn');
+    return;
+  }
+  await executeBatch(picked.urls, picked.skipped, btn, 'searchStatus');
+}
+
+// 投递记录页「一键投递待投递」：数据库里的 pending → 批量投递
+async function batchApplyPending(btn) {
+  if (!(await ensureBrowserRunning())) return;
+  setBtnBusy(btn, '读取待投递…');
+  var d = null;
+  try {
+    var r = await fetch('/api/jobs?status=pending&limit=200');
+    if (!r.ok) throw new Error('读取待投递失败：HTTP ' + r.status);
+    d = await r.json();
+  } catch (err) {
+    showBatchReport('applyProgress', '读取待投递失败', esc(err.message), 'warn');
+    setBtnBusy(btn, '');
+    return;
+  }
+  setBtnBusy(btn, '');
+
+  var jobs = Array.isArray(d) ? d : (d.jobs || []);
+  if (!jobs.length) {
+    showBatchReport('applyProgress', '没有待投递岗位', '先去「岗位搜索」页搜索岗位。', 'warn');
+    return;
+  }
+  var picked = pickApplyTargets(jobs, applyFilterOptions());
+  if (!picked.urls.length) {
+    showBatchReport('applyProgress', '没有可投递的岗位',
+      '待投递 ' + jobs.length + ' 个；' + esc(skipSummary(picked.skipped) || '全部被过滤掉了。'), 'warn');
+    return;
+  }
+  await executeBatch(picked.urls, picked.skipped, btn, 'applyProgress');
+}
+
 function doKbImport() {}
 function switchKbMode() {}
 function qaAsk() {}

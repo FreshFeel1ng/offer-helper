@@ -190,8 +190,8 @@ SQLite（WAL），文件 `.boss_profile/boss_state.db`。`init_db()` 做三件�
 | 诊断 | `GET /api/health\|status\|stats\|doctor\|llm-stats` | 健康检查、漏斗统计、环境诊断、token 用量 |
 | 系统 | `POST /api/system/start\|stop\|relogin\|heartbeat\|navigate-chat` | 浏览器生命周期 |
 | 监控 | `POST /api/monitor/pause\|resume` | 自动回复控制 |
-| 搜索 | `POST /api/jobs/search`, `GET /api/jobs`, `GET /api/jobs/{job_id}` | 岗位搜索与列表 |
-| 投递 | `POST /api/jobs/apply\|apply-batch\|scan\|scan-and-apply`, `POST /api/jobs/{job_id}/skip` | 单投/批量/扫描 |
+| 搜索 | `POST /api/jobs/search`, `GET /api/jobs`, `GET /api/jobs/{job_id}` | 岗位搜索与列表；`pages=1..10` 走 joblist XHR 多页抓取（「翻5页」用） |
+| 投递 | `POST /api/jobs/apply\|apply-batch\|scan\|scan-and-apply`, `POST /api/jobs/{job_id}/skip` | 单投/批量/扫描；`apply-batch` 按今日剩余额度截断并返回 `skipped_by_limit`，额度用完 429；Web 端在调它之前按「公司去重 / HR 活跃度」过滤（`pickApplyTargets`） |
 | AI | `POST /api/jobs/analyze\|optimize-resume\|chat-suggestion` | JD 分析/简历优化/沟通建议（后两个 24h 缓存） |
 | 公司 | `GET /api/companies/preview`, `POST /api/companies/smart-send` | 公司画像/智能投递 |
 | 聊天 | `GET /api/conversations[/{id}[/messages]]`, `POST /api/conversations/{id}/send\|sync\|open\|pause\|resume`, `POST /api/conversations/sync-list` | 会话管理 |

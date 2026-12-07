@@ -55,7 +55,7 @@ offer-helper 是一个**跑在自己电脑上**的求职工作台，把 BOSS 直
 | 模块 | 能力 |
 |------|------|
 | 🔍 搜索 | 全国城市（BOSS 全量城市列表，断网回退 50+ 个常用城市）；薪资 / 经验 / 学历 / 公司规模 / 融资阶段 / 福利关键词多维筛选；多区、多规模组合 |
-| 🚀 投递 | 智能投递（Web + CLI，走 `/api/companies/*`：按公司聚合、挑最高职级 HR、批量投递）；CLI 单个投递 / 批量投递 / 扫描当前页投递；公司去重（中缀/后缀变体模糊匹配）；HR 活跃度过滤；法人（Boss 身份）优先排序 |
+| 🚀 投递 | Web/CLI 都能投：搜索页「一键投递 / 翻5页」= 搜索 1/5 页 → 公司去重 + 跳过 HR 不活跃 → 批量投递；投递记录页「一键投递待投递」= 库里 pending 批量投；智能投递（`/api/companies/*`：按公司聚合、挑最高职级 HR）；CLI 也支持单个 / 批量 / 扫描当前页投递 |
 | 💬 聊天 | AI 自动接管回复（人格化，2-4 句）；自动交换微信 / 简历 / 电话；BOSS 系统简历索取自动同意；转人工检测；未读消息 DOM + DB 双重兜底 |
 | 🧠 AI 分析 | JD 匹配度（分数 / 匹配技能 / 差距 / 决策 / 风险 / 建议问题）；简历优化（6 维度建议 + 项目改写示例）；沟通建议（破冰 / 避雷 / 跟进 / 引导面试）。后两者 24h 缓存 |
 | 🤖 AI Agent | Plan-then-Execute：一次规划 → 批量执行 → 异常重规划 → 总结；17 个工具（14 原子 + 3 复合技能），WebSocket 实时推送思考过程 |
@@ -131,8 +131,7 @@ offerhelper server --start --port 8010
 
 # 4. 顶部「启动浏览器」→ 扫码登录 BOSS 直聘
 
-# 5. 岗位搜索 → 填关键词 → 搜索 → 智能投递（「一键投递」按钮暂为占位）
-#    批量投递走 CLI 更稳：offerhelper scan-apply
+# 5. 岗位搜索 → 填关键词 → 搜索 → 一键投递 / 翻5页 / 智能投递
 ```
 
 可选参数：`--host`（默认 `127.0.0.1`）、`--auto-start`（启动时顺手拉起浏览器）。
@@ -146,8 +145,8 @@ offerhelper server --start --port 8010
 
 | 标签页 | 状态 | 说明 |
 |--------|:----:|------|
-| 岗位搜索 | ✅ | 卡片视图（薪资/公司/规模/行业/区域/HR 活跃度/法人标记）、多维筛选、批量搜索、智能投递弹窗；「一键投递」按钮仍是占位（用智能投递或 CLI） |
-| 投递记录 | ✅ | 投递漏斗（待投递 → 已投递 → HR 回复 → 面试）、按状态筛选；「一键投递待投递」按钮仍是占位 |
+| 岗位搜索 | ✅ | 卡片视图（薪资/公司/规模/行业/区域/HR 活跃度/法人标记）、多维筛选、批量搜索、智能投递弹窗；「一键投递」「翻5页」= 搜索（1/5 页）→ 去重/跳过不活跃 HR → 批量投递，结果直接在页面上汇总 |
+| 投递记录 | ✅ | 投递漏斗（待投递 → 已投递 → HR 回复 → 面试）、按状态筛选；「一键投递待投递」= 把库里 pending 的岗位批量投出去（同样走去重 / HR 活跃度过滤 + 每日额度保护） |
 | 聊天 | ✅ | 微信风格气泡、AI 代发角标、未读红点、手动发送、暂停/恢复 AI |
 | 微信记录 | ✅ | 已交换的 HR 微信列表 |
 | 转人工 | ✅ | HR 要求转人工的会话 |
@@ -376,13 +375,13 @@ SKILL.md                       # 给外部 AI Agent 的 CLI 契约
 
 | 方法 | 端点 | 说明 |
 |------|------|------|
-| `POST` | `/api/jobs/search` | 搜索岗位（keyword / city / welfare / districts / areas / company_size / limit） |
+| `POST` | `/api/jobs/search` | 搜索岗位（keyword / city / welfare / districts / areas / company_size / salary / experience / degree / job_type / stage / `pages` 抓取页数，默认 1、上限 10） |
 | `GET` | `/api/jobs` | 岗位列表（`?status=&limit=`） |
 | `GET` | `/api/jobs/{id}` | 岗位详情 |
 | `POST` | `/api/jobs/scan` | 扫描当前页面 |
 | `POST` | `/api/jobs/scan-and-apply` | 扫描并投递 |
 | `POST` | `/api/jobs/apply` | 投递单个 |
-| `POST` | `/api/jobs/apply-batch` | 批量投递 |
+| `POST` | `/api/jobs/apply-batch` | 批量投递（按今日剩余额度截断，超出部分返回 `skipped_by_limit`；额度用完返回 429） |
 | `POST` | `/api/jobs/{id}/skip` | 跳过 |
 | `POST` | `/api/jobs/analyze` | AI 匹配度分析 |
 | `POST` | `/api/jobs/optimize-resume` | AI 简历优化（24h 缓存） |

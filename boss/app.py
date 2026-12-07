@@ -398,6 +398,7 @@ class SearchRequest(BaseModel):
     city: str = ""
     welfare: Optional[str] = None
     limit: int = 60
+    pages: int = 1  # 抓取搜索结果页数（1-10），「翻 N 页」批量投递用
     # 区域/公司规模过滤
     district: Optional[str] = ""  # 单区字符串（兼容旧接口），如 "张店区"
     districts: Optional[List[str]] = None  # 多区列表：["增城区", "番禺区"]，优先于 district
@@ -1044,6 +1045,7 @@ async def search_jobs(req: SearchRequest):
                 cs_list if cs_list else None,  # 规模列表
                 ar_list if ar_list else None,  # 工作区域列表
                 job_filters,  # 薪资/经验/学历/类型/融资阶段
+                max(1, min(int(req.pages or 1), 10)),  # 抓取页数
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"搜索失败: {e}")
@@ -1535,7 +1537,14 @@ async def apply_batch(req: ApplyBatchRequest):
     async with _lock_browser():
         daily_limit = int(get_setting("daily_apply_limit", "15"))
         remaining = daily_limit - get_today_application_count()
-        urls = req.job_urls[: max(1, remaining)]
+        if remaining <= 0:
+            raise HTTPException(status_code=429, detail="已达到今日投递上限")
+        requested = [u.strip() for u in (req.job_urls or []) if isinstance(u, str) and u.strip()]
+        if not requested:
+            raise HTTPException(status_code=400, detail="没有可投递的岗位链接")
+        # 超出今日剩余额度的部分直接不投，别为了凑一条把上限撞破
+        urls = requested[:remaining]
+        skipped_by_limit = len(requested) - len(urls)
 
         results = await _run_pw(automation.apply_batch, urls, req.greeting)
         await broadcast_ws(
@@ -1543,9 +1552,10 @@ async def apply_batch(req: ApplyBatchRequest):
                 "type": "batch_complete",
                 "total": len(results),
                 "success": sum(1 for r in results if r.get("success")),
+                "skipped_by_limit": skipped_by_limit,
             }
         )
-        return {"results": results}
+        return {"results": results, "submitted": len(urls), "skipped_by_limit": skipped_by_limit}
 
 
 @app.post("/api/jobs/scan")

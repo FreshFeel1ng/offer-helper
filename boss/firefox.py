@@ -866,11 +866,21 @@ class BossScraper:
     # ── 搜索列表页 ──
 
     def search(
-        self, keyword, city_code="100010000", districts=None, district="", company_size=None, areas=None, filters=None
+        self,
+        keyword,
+        city_code="100010000",
+        districts=None,
+        district="",
+        company_size=None,
+        areas=None,
+        filters=None,
+        max_pages: int = 1,
     ):
         """搜索关键词，返回岗位列表。
 
         参数：
+          - max_pages: 抓取搜索结果的页数（1-10），默认 1。走 joblist XHR 逐页拉取，
+            「翻 5 页」这类批量入口传更大值；页数越大越慢，也越容易触发风控。
           - districts: 多区列表（推荐）。元素可传区名（如"增城区"）或区 code（如"440118"）。
             后端调用 boss_geo 解析为区 code 后拼成 multiBusinessDistrict=a&multiBusinessDistrict=b
             （BOSS URL 用重复参数表示多区）。
@@ -1005,7 +1015,7 @@ class BossScraper:
             city_code,
             district_codes,
             scale_codes,
-            max_pages=1,
+            max_pages=max(1, min(int(max_pages or 1), 10)),
             area_names=area_inputs,
             filters=job_filters,
         )

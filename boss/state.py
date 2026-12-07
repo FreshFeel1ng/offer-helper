@@ -497,62 +497,6 @@ def count_interest_level(level: str) -> int:
     return row["cnt"] if row else 0
 
 
-def get_pending_applications(limit: int = 50) -> List[dict]:
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        "SELECT * FROM applications WHERE status='pending' AND job_url!='' ORDER BY id LIMIT ?",
-        (limit,),
-    )
-    rows = cur.fetchall()
-    cur.close()
-    return _rows_to_list(rows)
-
-
-def list_jobs_by_company(company_id: str = "", company: str = "") -> List[dict]:
-    """按 company_id 或 company 名返回该公司下所有已入库的岗位。"""
-    db = get_db()
-    cur = db.cursor()
-    if company_id:
-        cur.execute(
-            "SELECT * FROM applications WHERE company_id=? ORDER BY id DESC",
-            (company_id,),
-        )
-        rows = cur.fetchall()
-        if rows:
-            cur.close()
-            return _rows_to_list(rows)
-    if company:
-        cur.execute(
-            "SELECT * FROM applications WHERE company=? ORDER BY id DESC",
-            (company,),
-        )
-        rows = cur.fetchall()
-        cur.close()
-        return _rows_to_list(rows)
-    cur.close()
-    return []
-
-
-def list_companies_by_position_count(min_count: int = 1, limit: int = 50) -> List[dict]:
-    """按公司聚合，统计 distinct job_url 数倒序。"""
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        """SELECT company, company_id, COUNT(DISTINCT job_url) AS position_count, MAX(id) AS latest_job_id
-           FROM applications
-           WHERE company != '' AND job_url != ''
-           GROUP BY company, COALESCE(NULLIF(company_id, ''), company)
-           HAVING COUNT(DISTINCT job_url) >= ?
-           ORDER BY position_count DESC, latest_job_id DESC
-           LIMIT ?""",
-        (min_count, limit),
-    )
-    rows = cur.fetchall()
-    cur.close()
-    return _rows_to_list(rows)
-
-
 def company_already_applied(company: str = "", company_id: str = "") -> bool:
     """该公司下是否已经有 status in (applied, replied) 的记录。"""
     db = get_db()
@@ -703,18 +647,6 @@ def list_unreplied_conversations() -> List[dict]:
     rows = cur.fetchall()
     cur.close()
     return _rows_to_list(rows)
-
-
-def find_conversation_by_hr_name(hr_name: str) -> Optional[dict]:
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        "SELECT * FROM conversations WHERE hr_name=? ORDER BY updated_at DESC LIMIT 1",
-        (hr_name,),
-    )
-    row = cur.fetchone()
-    cur.close()
-    return _row_to_dict(row)
 
 
 def update_conversation_last_message(conv_id: int, text: str, sender: str, unread_delta: int = 0):
@@ -938,30 +870,6 @@ def replace_conversation_messages(conversation_id: int, messages: List[dict]):
     )
     db.commit()
     cur.close()
-
-
-def get_last_hr_message(conversation_id: int) -> Optional[dict]:
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        "SELECT * FROM messages WHERE conversation_id=? AND sender='hr' ORDER BY created_at DESC LIMIT 1",
-        (conversation_id,),
-    )
-    row = cur.fetchone()
-    cur.close()
-    return _row_to_dict(row)
-
-
-def message_exists(conversation_id: int, content: str, sender: str) -> bool:
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        "SELECT id FROM messages WHERE conversation_id=? AND content=? AND sender=? ORDER BY created_at DESC LIMIT 1",
-        (conversation_id, content, sender),
-    )
-    row = cur.fetchone()
-    cur.close()
-    return row is not None
 
 
 # ══════════════════════════════════════
@@ -1228,18 +1136,6 @@ def get_offline_locations_grouped() -> dict:
             grouped[city] = []
         grouped[city].append(loc)
     return dict(sorted(grouped.items(), key=lambda x: len(x[1]), reverse=True))
-
-
-def mark_offline_location_replied(location_id: int):
-    """标记线下面试地点记录已回复。"""
-    db = get_db()
-    cur = db.cursor()
-    cur.execute(
-        "UPDATE offline_interview_locations SET replied=1, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-        (location_id,),
-    )
-    db.commit()
-    cur.close()
 
 
 # ══════════════════════════════════════

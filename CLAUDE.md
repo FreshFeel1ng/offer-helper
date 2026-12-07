@@ -67,8 +67,7 @@ boss/                          # 主服务包（FastAPI + 浏览器自动化）
 │                              #   同一套校验 + 只写密钥 + 旧键迁移，另带 resolve_embedding() / resolve_parser()
 ├── rag.py                     # 历史 JD RAG：矩阵化余弦相似度 + few-shot 上下文拼装
 ├── state.py                   # SQLite 数据层（9 张表 + 迁移 + 线程本地连接）
-├── company.py                 # 公司画像聚合（岗位聚合 + HR 聚合 + 法人识别 + smart-send）
-├── geo.py                     # 城市/区/规模 BOSS 编码映射（惰性获取 + 6h 缓存 + 静态回退）
+├── geo.py                     # 城市/区/规模 BOSS 编码映射（惰性获取 + 6h 缓存 + 静态回退；STATIC_CITY_MAP 唯一一份）
 ├── scraper.py                 # 智联招聘独立爬虫（历史工具，不在主流程里）
 ├── config.yaml                # scraper.py 的数据库配置（非主流程）
 ├── requirements.txt           # 主服务依赖
@@ -146,7 +145,6 @@ FastAPI (boss/app.py)  ←──HTTP───  offerhelper CLI (offerhelper_cli/
   ├── rag.py          ──get_embeddings()────►  向量化提供商 /v1/embeddings（设置页「向量化」）
   │                   ──numpy 余弦───────────►  applications.embedding（SQLite）
   ├── state.py        ──sqlite3─────────────►  .boss_profile/boss_state.db
-  ├── company.py      ──聚合查询─────────────►  内存 + DB
   ├── agent/tools.py  ──工具注册/分派────────►  automation + 对话 API
   ├── agent/skills.py ──复合技能────────────►  编排多个工具一步完成
   └── agent/loop.py   ──规划→执行→重规划────►  对话 API + 工具执行
@@ -403,7 +401,7 @@ python -m ruff check boss interview tests
 | 对话模型 | 设置页「模型」（存 `settings` 表）：`ai_providers` 提供商数组 + `ai_active_provider` + `ai_model`；`llm_client._load_ai_config()` 走 `ai_providers.resolve_active()`，无提供商时回退旧版 `ai_api_key` / `ai_base_url` |
 | 向量化 | 设置页「向量化」（存 `settings` 表）：`embedding_providers` 提供商数组 + `embedding_active_provider` + `embedding_model`（默认 `BAAI/bge-m3`）；`llm_client` / 面试模块都走 `service_providers.resolve_embedding()`，没配置时回退环境变量 `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` |
 | 文档解析 | 设置页「文档解析」：`parser_providers` + `parser_active_provider`；没配置就是本地解析，`MINERU_API_TOKEN` 环境变量仍可兜底 |
-| 浏览器 | `boss/config.yaml`（headless / profile_dir，`firefox.py` 使用） |
+| 浏览器 | `BossScraper` 的持久化 Profile 在 `.boss_profile/`；`boss/config.yaml` 只属于历史爬虫 `scraper.py`，跟浏览器无关 |
 | 投递参数 | 设置页：招呼语模板/模式、每日上限、回复间隔、HR 不活跃阈值、公司去重 |
 | CLI 后端地址 | 环境变量 `OFFERHELPER_API`（默认 `http://127.0.0.1:8010`） |
 | 数据库位置 | 环境变量 `BOSS_DB_PATH`（默认 `.boss_profile/boss_state.db`） |

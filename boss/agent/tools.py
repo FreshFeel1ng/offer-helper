@@ -22,6 +22,8 @@ from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urljoin
 
+from ..geo import NATIONWIDE_CODE, STATIC_CITY_MAP
+
 # ═══════════════════════════════════════
 #  ToolContext —— 依赖注入
 # ═══════════════════════════════════════
@@ -184,34 +186,18 @@ def summarize_result(result: Any, max_len: int = 2000) -> str:
 
 # ── helpers ────────────────────────────
 
-_CITY_MAP = {
-    "济南": "101120100", "青岛": "101120200", "淄博": "101120300",
-    "北京": "101010100", "上海": "101020100", "广州": "101280100",
-    "深圳": "101280600", "成都": "101270100", "杭州": "101210100",
-    "武汉": "101200100", "南京": "101190100", "重庆": "101040100",
-    "西安": "101110100", "长沙": "101250100", "天津": "101030100",
-    "苏州": "101190400", "郑州": "101180100", "东莞": "101281600",
-    "合肥": "101220100", "福州": "101230100", "厦门": "101230200",
-    "南昌": "101240100", "贵阳": "101260100", "南宁": "101300100",
-    "太原": "101100100", "石家庄": "101090100", "哈尔滨": "101050100",
-    "长春": "101060100", "沈阳": "101070100", "昆明": "101290100",
-    "兰州": "101160100", "乌鲁木齐": "101130100", "呼和浩特": "101080100",
-    "西宁": "101150100", "银川": "101170100", "海口": "101310100",
-    "全国": "100010000",
-}
-
 
 def _city_code(city: str) -> str:
     """城市名 → BOSS city code。静态表没命中时查 geo 的全量城市表（6h 缓存）。"""
     city = (city or "").strip()
-    if city in _CITY_MAP:
-        return _CITY_MAP[city]
+    if city in STATIC_CITY_MAP:
+        return STATIC_CITY_MAP[city]
     try:
         from ..geo import resolve_city_code
 
-        return resolve_city_code(city) or "100010000"
+        return resolve_city_code(city) or NATIONWIDE_CODE
     except Exception:
-        return "100010000"
+        return NATIONWIDE_CODE
 
 
 def _norm_url(url: str) -> str:

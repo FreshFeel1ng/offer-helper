@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from .agent.loop import AgentLoop
 from .agent.tools import ToolContext, ToolRegistry, register_all
 from .automation import BossAutomation
+from .geo import NATIONWIDE_CODE, STATIC_CITY_MAP
 from .replier import generate_greeting_ai
 from .state import (
     add_application,
@@ -209,88 +210,23 @@ async def _lock_browser():
         monitor_paused = was_paused
 
 
-# BOSS直聘城市代码（按省份分组）
-CITY_MAP = {
-    # 山东省
-    "济南": "101120100",
-    "青岛": "101120200",
-    "淄博": "101120300",
-    "德州": "101120400",
-    "烟台": "101120500",
-    "潍坊": "101120600",
-    "济宁": "101120700",
-    "泰安": "101120800",
-    "临沂": "101120900",
-    "菏泽": "101121000",
-    "滨州": "101121100",
-    "东营": "101121200",
-    "威海": "101121300",
-    "枣庄": "101121400",
-    "日照": "101121500",
-    "聊城": "101121700",
-    # 一线城市
-    "北京": "101010100",
-    "上海": "101020100",
-    "广州": "101280100",
-    "深圳": "101280600",
-    # 新一线城市
-    "成都": "101270100",
-    "杭州": "101210100",
-    "武汉": "101200100",
-    "南京": "101190100",
-    "重庆": "101040100",
-    "西安": "101110100",
-    "长沙": "101250100",
-    "天津": "101030100",
-    "苏州": "101190400",
-    "郑州": "101180100",
-    "东莞": "101281600",
-    "沈阳": "101070100",
-    "宁波": "101210400",
-    "昆明": "101290100",
-    # 其他省会城市
-    "合肥": "101220100",
-    "福州": "101230100",
-    "厦门": "101230200",
-    "南昌": "101240100",
-    "贵阳": "101260100",
-    "南宁": "101300100",
-    "太原": "101100100",
-    "石家庄": "101090100",
-    "哈尔滨": "101050100",
-    "长春": "101060100",
-    "兰州": "101160100",
-    "乌鲁木齐": "101130100",
-    "呼和浩特": "101080100",
-    "拉萨": "101140100",
-    "西宁": "101150100",
-    "银川": "101170100",
-    "海口": "101310100",
-    "三亚": "101310200",
-    # 特殊选项
-    "全国": "100010000",
-}
-
-NATIONWIDE_CITY_CODE = "100010000"
-
-
 def _resolve_city_code(city: Optional[str]) -> str:
     """城市名/城市码 → BOSS city code。
 
-    静态表只覆盖 52 个常用城市，而下拉框给的是 BOSS 全量城市（370+），
+    静态表只覆盖 50+ 个常用城市，而下拉框给的是 BOSS 全量城市（370+），
     所以静态表没命中时再查 geo 的城市表（6h 缓存），最后才兜底「全国」。
     """
     name = (city or get_setting("default_city", "全国") or "").strip()
     if not name:
-        return NATIONWIDE_CITY_CODE
-    if name in CITY_MAP:
-        return CITY_MAP[name]
+        return NATIONWIDE_CODE
+    if name in STATIC_CITY_MAP:
+        return STATIC_CITY_MAP[name]
     try:
         from .geo import resolve_city_code
 
-        return resolve_city_code(name) or NATIONWIDE_CITY_CODE
+        return resolve_city_code(name) or NATIONWIDE_CODE
     except Exception:
-        return NATIONWIDE_CITY_CODE
+        return NATIONWIDE_CODE
 
 
 def _normalize_job_url(url: str) -> str:
@@ -503,13 +439,6 @@ class AIModelsPayload(BaseModel):
     provider: Optional[str] = ""
     base_url: Optional[str] = ""
     api_key: Optional[str] = ""
-
-
-class CompanyPreviewRequest(BaseModel):
-    keyword: Optional[str] = ""
-    city: Optional[str] = ""
-    company: Optional[str] = ""
-    company_id: Optional[str] = ""
 
 
 class SmartSendRequest(BaseModel):

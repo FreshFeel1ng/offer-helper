@@ -40,8 +40,9 @@ _HEADERS = {
     "Referer": "https://www.zhipin.com/web/geek/job",
 }
 
-# 静态城市码兜底（BOSS API 不可用时回退）
-_CITY_MAP_FALLBACK: Dict[str, str] = {
+# 静态城市码兜底（BOSS API 不可用时回退）。全项目唯一一份城市码表：
+# app._resolve_city_code / agent tools 都从这里取，别再各自抄一份。
+STATIC_CITY_MAP: Dict[str, str] = {
     "北京": "101010100",
     "上海": "101020100",
     "广州": "101280100",
@@ -138,6 +139,7 @@ _FALLBACK_CAPITALS = (
     "乌鲁木齐",
 )
 NATIONWIDE_NAME = "全国"
+NATIONWIDE_CODE = "100010000"
 
 
 def _http_json(
@@ -238,14 +240,14 @@ def _fallback_index() -> Dict[str, Any]:
     """接口不可用时的城市分档，全部来自静态表。"""
 
     def plain(name: str) -> dict:
-        return {"name": name, "code": _CITY_MAP_FALLBACK[name]}
+        return {"name": name, "code": STATIC_CITY_MAP[name]}
 
-    hot = [n for n in _FALLBACK_HOT if n in _CITY_MAP_FALLBACK]
-    capitals = [n for n in _FALLBACK_CAPITALS if n in _CITY_MAP_FALLBACK and n not in hot]
+    hot = [n for n in _FALLBACK_HOT if n in STATIC_CITY_MAP]
+    capitals = [n for n in _FALLBACK_CAPITALS if n in STATIC_CITY_MAP and n not in hot]
     taken = set(hot) | set(capitals)
-    rest = [n for n in _CITY_MAP_FALLBACK if n != NATIONWIDE_NAME and n not in taken]
+    rest = [n for n in STATIC_CITY_MAP if n != NATIONWIDE_NAME and n not in taken]
     return {
-        "cities": [plain(n) for n in _CITY_MAP_FALLBACK if n != NATIONWIDE_NAME],
+        "cities": [plain(n) for n in STATIC_CITY_MAP if n != NATIONWIDE_NAME],
         "hot": [plain(n) for n in hot],
         "capitals": [plain(n) for n in capitals],
         "groups": [{"name": "常用城市", "cities": [plain(n) for n in rest]}] if rest else [],
@@ -305,10 +307,10 @@ def resolve_city_code(name_or_code: str, cookie_str: str = "") -> Optional[str]:
     if s in _cache["city_by_code"]:
         return s
     # 静态兜底
-    if s in _CITY_MAP_FALLBACK:
-        return _CITY_MAP_FALLBACK[s]
-    if s.endswith("市") and s[:-1] in _CITY_MAP_FALLBACK:
-        return _CITY_MAP_FALLBACK[s[:-1]]
+    if s in STATIC_CITY_MAP:
+        return STATIC_CITY_MAP[s]
+    if s.endswith("市") and s[:-1] in STATIC_CITY_MAP:
+        return STATIC_CITY_MAP[s[:-1]]
     return None
 
 

@@ -247,34 +247,6 @@ COMPOUND_SURNAMES = [
 ]
 
 
-_LEGAL_REP_NOISE = ("变更", "信息", "登记", "为", "是", "持股", "对外", "及")
-
-
-def _extract_legal_rep(body_text: str, lines: Optional[List[str]] = None) -> str:
-    """从公司页纯文本里抽取「法定代表人」姓名。
-
-    常见格式：
-        法定代表人：张三 / 法定代表人  张三 / 法定代表人\\n张三
-    抽不到返回空字符串。
-    """
-    if not body_text:
-        return ""
-    # 同行 / 紧邻：法定代表人[: ：空白换行]姓名
-    m = re.search(r"法定代表人[\s：:]*([\u4e00-\u9fa5·•・]{2,8})", body_text)
-    if m:
-        name = m.group(1).strip("·•・ ")
-        if name and not any(n in name for n in _LEGAL_REP_NOISE):
-            return name
-    # 兜底：按行找「法定代表人」标签，取下一行非空文本
-    rows = lines or []
-    for i, ln in enumerate(rows):
-        if "法定代表人" in ln and i + 1 < len(rows):
-            cand = rows[i + 1].strip("·•・ ")
-            if re.fullmatch(r"[\u4e00-\u9fa5·•・]{2,8}", cand) and not any(n in cand for n in _LEGAL_REP_NOISE):
-                return cand
-    return ""
-
-
 def _extract_surname(name: str) -> str:
     """提取姓氏：先匹配复姓，否则取首字。空字符串返回空。"""
     name = (name or "").strip()

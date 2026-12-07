@@ -323,8 +323,7 @@ boss/                          # 主服务（FastAPI + 浏览器自动化 + AI�
 ├── llm_client.py              # 对话调用 + 向量化
 ├── ai_providers.py            # 模型提供商（42 家目录 + 自定义）
 ├── service_providers.py       # 向量化 / 文档解析提供商
-├── company.py                 # 公司画像聚合
-├── geo.py                     # 城市 / 区 / 商圈编码（BOSS 接口 + 静态兜底）
+├── geo.py                     # 城市 / 区 / 商圈编码（BOSS 接口 + 静态兜底，唯一一份城市码表）
 ├── state.py                   # SQLite 数据层（9 张表 + 迁移）
 ├── agent/                     # Plan-then-Execute Agent（prompts / tools / skills / loop）
 └── static/                    # Web 控制台（dashboard.html + css + js + vendor）

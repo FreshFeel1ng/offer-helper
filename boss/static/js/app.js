@@ -275,8 +275,6 @@ async function loadTransferRequests() {
 
 // ── Utils ──
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function toast(msg) { console.log('[BOSS]', msg); }
-function loadReviewDashboard() {}
 function loadKbStats() {}
 function loadShortlists() {}
 

@@ -317,7 +317,11 @@ npm start
 boss/                          # 主服务（FastAPI + 浏览器自动化 + AI）
 ├── app.py                     # 入口：REST + WebSocket + 后台监控 + Agent + 面试子服务管理
 ├── automation.py              # 投递 / 聊天 / 简历微信交换（JS 原生操作 + Playwright 兜底）
-├── firefox.py                 # BOSS 搜索 + 详情 XHR + 反检测注入（window.__bossApply）
+├── firefox.py                 # BOSS 搜索 + 详情 XHR（页面脚本在 browser_js/）
+├── browser_js/                # 注入 / evaluate 到 BOSS 页面的 JS
+│   ├── anti_detect.js         # 反检测指纹伪装（add_init_script）
+│   ├── boss_apply.js          # window.__bossApply：原生点击 + 逐字输入 + 发送
+│   └── *_prompt / job_cards / zp_headers / links / hr_info.js   # 各抓取步骤的 evaluate 脚本
 ├── replier.py                 # AI 回复 + 招呼语 + 转人工判定
 ├── rag.py                     # 历史 JD RAG（矩阵化余弦）
 ├── llm_client.py              # 对话调用 + 向量化

@@ -42,7 +42,7 @@ BOSS 直聘（zhipin.com）自动化求职工具，两个进程：
 | 层级 | 选型 |
 |------|------|
 | 后端 | Python ≥ 3.10 + FastAPI + Uvicorn |
-| 浏览器自动化 | Playwright + Firefox 持久化 Profile + 注入 JS 反检测（`add_init_script` + `window.__bossApply`） |
+| 浏览器自动化 | Playwright + Firefox 持久化 Profile + 注入 JS 反检测（`add_init_script` + `window.__bossApply`，脚本在 `boss/browser_js/*.js`） |
 | 数据库 | **只有一份 SQLite**（WAL 模式）：`.boss_profile/boss_state.db`，可用 `BOSS_DB_PATH` 覆盖；9 张表，启动时自动建表 + 补列 |
 | 前端 | `dashboard.html` + `css/style.css` + `js/{icons,app,models,services,selects,smart-send,assistant,mock}.js`，Vanilla JS + WebSocket |
 | CLI | Click + httpx + JSON 信封 |
@@ -58,7 +58,16 @@ BOSS 直聘（zhipin.com）自动化求职工具，两个进程：
 boss/                          # 主服务包（FastAPI + 浏览器自动化）
 ├── app.py                     # 入口：REST API + WebSocket + 后台监控循环 + Agent 端点 + 面试子服务启停
 ├── automation.py              # 投递/聊天自动化（JS 原生点击 + Playwright 兜底、风控退避、未读兜底、回复上限）
-├── firefox.py                 # BOSS 搜索 + 详情 XHR + ANTI_DETECT JS 注入 + window.__bossApply
+├── firefox.py                 # BOSS 搜索 + 详情 XHR（页面脚本全在 browser_js/，这里只留调用）
+├── browser_js/                # 注入 / evaluate 到 BOSS 页面的 JS：一个用途一个文件，load_js() 读成常量
+│   ├── __init__.py            # load_js(name) 读同目录脚本；约定见模块 docstring
+│   ├── anti_detect.js         # add_init_script：指纹伪装（webdriver/languages/硬件/screen/时区/canvas/WebGL）
+│   ├── boss_apply.js          # add_init_script：window.__bossApply（原生点击 → 逐字输入 → 发送）
+│   ├── login_prompt.js        # evaluate：可见登录/扫码面板判定
+│   ├── job_cards.js           # evaluate：岗位卡片 DOM 抽取（⚠ 正则过度转义，解析期就报错，见文件头）
+│   ├── zp_headers.js          # evaluate：从全局对象 / cookie 挖 zp_token、token
+│   ├── links.js               # evaluate：收集详情页链接（href + 文本）
+│   └── hr_info.js             # evaluate：详情页招聘者姓名 / 头衔
 ├── replier.py                 # AI 回复生成 + 招呼语 + 转人工判定（明显关键词秒判 + AI 兜底）
 ├── llm_client.py              # 对话 API 调用 + 向量化（get_embeddings / get_embedding，提供商来自 service_providers）
 ├── ai_providers.py            # 模型提供商配置（多提供商 + 模型目录 + 只写密钥 + /models 探测）；
@@ -305,6 +314,13 @@ RAG 是增强项，`rag.py` / 面试检索捕获后跳过向量、主流程照�
 JS 内用原生 DOM API 完成「找按钮 → `dispatchEvent(MouseEvent)` → 等聊天弹窗 → `textContent` + `InputEvent`
 逐字输入 → 发送」，避免 Playwright `locator.click()` 被 CDP runtime 检测。
 普通页面导航和 DOM 抓取仍用 Playwright，只有高风险点击/输入切到注入 JS。
+
+**页面脚本一律放 `boss/browser_js/*.js`**（不要在 `.py` 里塞三引号 JS）：
+`firefox.py` 顶部 `INIT_SCRIPTS` = `(anti_detect.js, boss_apply.js)` 供 `add_init_script`，
+其余 `_JS_LOGIN_PROMPT` / `_JS_JOB_CARDS` / `_JS_ZP_HEADERS` / `_JS_LINKS` / `_JS_HR_INFO`
+是各方法的 `page.evaluate` 脚本，统一用 `browser_js.load_js("<name>.js")` 读成模块常量。
+文件头注释可以留（Playwright 支持带注释的表达式字符串），但脚本内**不要写 `{}` 占位符**：
+需要传参的（比如带 URL 的 fetch）仍留在 Python 侧拼接。
 
 ### 公司去重 / HR 活跃度 / 风控退避
 - 去重：`_normalize_company_name` 模糊匹配中缀后缀变体（"字节跳动" vs "字节跳动科技"）。
